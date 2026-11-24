@@ -29,10 +29,10 @@ Headless at half resolution (960×540), the whole pipeline runs at about 6–8 m
 
 ## Status
 
-*Last updated Nov 9, 2026. Target finish: Dec 2, 2026.*
+*Last updated Nov 24, 2026. Target finish: Dec 2, 2026.*
 
-- **Done:** the full pipeline above, end to end, on Windows and macOS. Hand-counted ground truth for two clips, a grading script, and an error analysis that led to the fragment-grouping stage.
-- **Next:** ground truth for the two remaining validation clips (a wider phone framing of the same road, and the opposite direction with 5 lanes), which have not been used for any tuning; then the stretch goals below and a formal write-up.
+- **Done:** the full pipeline above, end to end, on Windows and macOS. Hand-counted ground truth for four clips (two DSLR takes, the opposite direction with 5 lanes, and a sparse 4K urban road used as a failure case), a grading script, and an error analysis that led to the fragment-grouping stage.
+- **Next:** the formal write-up. `ucsd-i5-incoming` (the wider phone framing) is the one clip without a hand count. The stretch goals below are not started and are unlikely to happen.
 
 ### Stretch goals
 - Ring buffer of recent centroids per track: velocity estimates (pixels/frame) and position prediction for missed frames
@@ -106,7 +106,7 @@ build/main.exe --video_path source-videos/ucsd-i5-incoming-stabilized-boosted-ds
 
 ## Data
 
-Source footage is fixed-camera traffic video: the author's own recordings from an I-5 overpass and a city street, plus clips from [Pexels](https://www.pexels.com/) downloaded by hand. Each clip was checked for camera motion, since background subtraction needs a static camera; the own recordings were stabilized in software first. Per-clip metadata (source, resolution/fps, stability, role, count line) lives in `source-videos/meta.json`: the main clip is `ucsd-i5-incoming-dslr`, the validation clips are `ucsd-i5-incoming-dslr2`, `ucsd-i5-incoming` and `ucsd-i5-outgoing` (all shot the same day from the same overpass; the last one faces the opposite direction), and the backup is `urban-road`. Until Oct 31 the main and validation clips were the Pexels clips `auckland-hwy` and `auckland-fwy`.
+Source footage is fixed-camera traffic video: the author's own recordings from an I-5 overpass and a city street, plus clips from [Pexels](https://www.pexels.com/) downloaded by hand. Each clip was checked for camera motion, since background subtraction needs a static camera; the own recordings were stabilized in software first. Per-clip metadata (source, resolution/fps, stability, role, count line) lives in `source-videos/meta.json`: the main clip is `ucsd-i5-incoming-dslr`, the validation clips are `ucsd-i5-incoming-dslr2`, `ucsd-i5-incoming` and `ucsd-i5-outgoing` (all shot the same day from the same overpass; the last one faces the opposite direction), and `urban-road` (4K, sparse traffic, count line at x = 1920) is the failure-case clip. Until Oct 31 the main and validation clips were the Pexels clips `auckland-hwy` and `auckland-fwy`.
 
 Pexels clips are used under the [Pexels License](https://www.pexels.com/license/) (free to use and modify, no attribution required, no redistributing unaltered copies). No raw video is checked into this repo (see `.gitignore`).
 
@@ -122,8 +122,10 @@ Pexels clips are used under the [Pexels License](https://www.pexels.com/license/
 |---|---|---|---|---|
 | `ucsd-i5-incoming-dslr` | main (tuning) | 71 | 73 counted, 2 false | **71 counted, 0 false, 0 missed** |
 | `ucsd-i5-incoming-dslr2` | validation | 65 | 66 counted, 1 false | **65 counted, 0 false, 0 missed** |
+| `ucsd-i5-outgoing` | validation (never tuned on) | 98 | 100 counted, 2 false, 0 missed | **99 counted, 1 false, 0 missed** |
+| `urban-road` | failure case | 26 | 37 counted, 13 false, 2 missed | 23 counted, 1 false, 4 missed |
 
-Pipeline crossings land a median of 2 frames before the human mark.
+On the DSLR clips pipeline crossings land a median of 2 frames before the human mark; on `ucsd-i5-outgoing` (traffic moving away from the camera) they land 2 frames after it. "Before grouping" is `main` with the grouping stage bypassed; it reproduces the first grades on the two DSLR clips exactly.
 
 **What the errors were.** I stepped through every disagreement in the first grade. Two turned out to be ground-truth mistakes (a car missed at the very end of one clip, and a row with no car on the other), which I corrected. Every real error was the same kind: **one vehicle split into two blobs** in the foreground mask (a car, a maintenance truck, an SUV whose roof rack separated), which the tracker then counted twice.
 
@@ -133,7 +135,11 @@ Pipeline crossings land a median of 2 frames before the human mark.
 
 There were no merged vehicles and no lost-and-respawned tracks on this footage. So I skipped the blob-splitting approaches I had planned (watershed, track-seeded BFS) and added the union-find grouping stage instead.
 
-**Caveats.** Both graded clips were shot on the same day from the same overpass, and the grouping thresholds were sized using the fragment boxes from both clips' errors, so `-dslr2` is not a fully held-out test for that stage. The two remaining validation clips (`ucsd-i5-incoming`, `ucsd-i5-outgoing`) were not used for any tuning and are the next thing to count. The grouping gap is in processing-scale pixels, so it is only calibrated for `--scale 0.5`.
+**Outgoing clip.** The one false count (frame 326) is not a vehicle. The mask shows a cloud of small specks on bare pavement just ahead of the car that crosses a few frames later (ground truth frame 333). The specks pass the area filter as blobs, spawn tracks, and two of them cross the line at the same frame. Without grouping that is 2 false counts; grouping merges them into 1. I have not found what produces the specks.
+
+**Urban road.** Here the pipeline fails, as expected. Stepping through the misses: frames 178, 377 and 922 are two cars merged into one blob, and at frame 471 the cars diverged just as the front one crossed, so the merged blob's centroid was still on the other side of the line and the crossing was never seen. The one false count (frame 2223) falls where the road is empty; the camera may have been nudged, but I have not confirmed that. Merging is a mask-stage problem that NMS and grouping cannot fix, which is why I did not build a splitting stage. Grouping removes 12 of the 13 false counts the ungrouped pipeline makes on this clip (these look like the same split-vehicle double counts as on the DSLR clips, but I have not stepped through them), at a possible cost: misses 471 and 922 do not appear without grouping, though that build's false counts could be hiding them, and the grouping rule assumes mostly vertical traffic flow.
+
+**Caveats.** The two DSLR clips were shot on the same day from the same overpass, and the grouping thresholds were sized using the fragment boxes from both clips' errors, so `-dslr2` is not a fully held-out test for that stage. `ucsd-i5-outgoing` and `urban-road` were never used for tuning, so they are the held-out results; `ucsd-i5-incoming` has no hand count. All clips except `urban-road` are the author's footage from one overpass, so the results say little about other roads. The grouping gap is in processing-scale pixels, so it is only calibrated for `--scale 0.5`.
 
 ## Repository layout
 

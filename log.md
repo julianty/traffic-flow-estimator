@@ -607,3 +607,15 @@ Claude checked the clips and picked the count lines; no pipeline code changed.
 
 Open
 - Manual ground truth now on `ucsd-i5-incoming-dslr` (frames > 120, y = 400)
+
+### 11-24-26 (Week 10: ground truth for the report clips, grouping before/after):
+
+Claude ran the grades and the no-grouping build; Julian stepped through the errors.
+
+- Ground truth added: `ucsd-i5-outgoing` (98) and `urban-road` (26, vertical count line x = 1920 added Nov 23); both entered in `meta.json`
+- Events regenerated with `main` @0.5, graded with `scratch/grade.py` (+-15 frames). After grouping: outgoing 99 vs. 98 (1 FP, 0 FN, median offset +2); urban-road 23 vs. 26 (1 FP, 4 FN). `-dslr` and `-dslr2` are exact (71/71, 65/65)
+- Grouping before/after: built a copy of `main` in the scratchpad with the `groupFragments` call replaced by `nmsBlobs`, graded all four clips with `--events-dir`. It reproduces the Nov 6 numbers on the DSLR clips (73 with 2 FP, 66 with 1 FP). Outgoing 100 (2 FP); urban-road 37 (13 FP, 2 FN)
+- Errors stepped through by Julian: urban-road 178/377/922 are two merged cars; 471 is two cars diverging as the front one crossed (merged centroid still on the far side of the line); 2223 has no car on the road (camera nudged? unconfirmed). Outgoing 326 is a cloud of specks on bare pavement ahead of the car that crosses at 333; without grouping two tracks of it cross together (2 FP), grouping merges them (1 FP); cause not identified
+- Open: 471 and 922 on urban-road are not missed without grouping (that build's 13 FPs could hide them), so grouping may cause them; `blob_dump` has no grouping, so its track IDs differ from `main`'s
+- README (Status, Data, Benchmark table and error analysis) and CLAUDE.md (Scope, Code layout, Data, roadmap, Open questions) updated; `PROGRESS_LOG.md` left alone (generated)
+
