@@ -117,13 +117,16 @@
       },
       "notes": "Tripod, sparse traffic, little occlusion: easy case for checking BFS blobs. 4K60, so downscale before processing.",
       "annotations": {
-        "count_line": null,
+        "count_line": [
+          [1920, 0],
+          [1920, 2160]
+        ],
         "mask_regions": [],
         "ground_truth": {
-          "file": null,
-          "count": null,
-          "counted_by": null,
-          "date": null
+          "file": "ground-truth/urban-road.csv",
+          "count": 26,
+          "counted_by": "Julian",
+          "date": "2026-11-24"
         }
       }
     },
@@ -423,10 +426,10 @@
         ],
         "mask_regions": [],
         "ground_truth": {
-          "file": null,
-          "count": null,
-          "counted_by": null,
-          "date": null
+          "file": "ground-truth/ucsd-i5-outgoing.csv",
+          "count": 98,
+          "counted_by": "Julian",
+          "date": "2026-11-24"
         }
       }
     },
