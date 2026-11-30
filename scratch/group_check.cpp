@@ -64,7 +64,7 @@ namespace {
             expect(out.size() == 1 && sameBlob(out[0], b), "single blob unchanged");
         }
 
-        // Case B (ucsd-i5-incoming-dslr frame 1667, @0.5): truck + rack box inside it.
+        // Case B (ucsd-i5-incoming frame 1667, @0.5): truck + rack box inside it.
         // Union box = the truck's box; area 10771 + 230 = 11001;
         // centroid x = (10771*290 + 230*323) / 11001 = 290.69 -> 291
         //          y = (10771*203 + 230*147) / 11001 = 201.83 -> 202
@@ -75,7 +75,7 @@ namespace {
                       "case B: box inside box -> one blob");
         }
 
-        // Case A (ucsd-i5-incoming-dslr frame 1206, @0.5): stacked halves of one car.
+        // Case A (ucsd-i5-incoming frame 1206, @0.5): stacked halves of one car.
         // xOverlap = 64/65 = 0.985, gapY = 181 - 177 = 4.
         // Union box (663, 145, 66, 78); area 3104;
         // centroid x = (2056*697 + 1048*695) / 3104 = 696.32 -> 696

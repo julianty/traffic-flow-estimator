@@ -14,11 +14,11 @@ Draft appendix items for the final report.
 | `auckland-hwy` | 1,380 | 1 | 56 (4.1%) | 10.5 -> 24.0 |
 | `motorway-vertical` | 420 | 0 | 14 (3.3%) | 7.7 -> 9.2 |
 | `urban-road` | 2,130 | 1 | 31 (1.5%) | 1.7 -> 2.8 |
-| `ucsd-i5-incoming` | 3,306 | 0 | 11 (0.3%) | 6.7 -> 7.0 |
+| `ucsd-i5-incoming-phone` | 3,306 | 0 | 11 (0.3%) | 6.7 -> 7.0 |
 | `ucsd-i5-outgoing` | 4,758 | 0 | 3 | 8.8 -> 9.2 |
 | `birdseye-4way` | 626 | 0 | 2 | 1.8 -> 4.9 |
-| `ucsd-i5-incoming-dslr` | 2,852 | 0 | 1 | 3.5 -> 4.0 |
-| `ucsd-i5-incoming-dslr2` | 2,852 | 0 | 1 | 3.1 -> 3.2 |
+| `ucsd-i5-incoming` | 2,852 | 0 | 1 | 3.5 -> 4.0 |
+| `ucsd-i5-incoming-2` | 2,852 | 0 | 1 | 3.1 -> 3.2 |
 | `16th-st-2` | 1,065 | 0 | 1 | 2.8 -> 3.3 |
 | `16th-st` | 955 | 0 | 0 | 3.5 -> 3.8 |
 | `i5-incoming` | 975 | 0 | 0 | 2.7 -> 3.4 |
@@ -34,11 +34,11 @@ Every pair of blobs going into NMS in a frame, counted over the whole clip. "Ove
 | `auckland-hwy` | 5,055 -> 26,662 | 0.57 -> 0.68 |
 | `motorway-vertical` | 593 -> 1,147 | 0.42 -> 0.67 |
 | `urban-road` | 1,800 -> 5,337 | 0.53 -> 0.75 |
-| `ucsd-i5-incoming` | 214 -> 846 | 0.26 -> 0.73 |
+| `ucsd-i5-incoming-phone` | 214 -> 846 | 0.26 -> 0.73 |
 | `ucsd-i5-outgoing` | 187 -> 2,015 | 0.28 -> 0.63 |
 | `birdseye-4way` | 6 -> 200 | 0.14 -> 0.54 |
-| `ucsd-i5-incoming-dslr` | 57 -> 1,239 | 0.17 -> 0.57 |
-| `ucsd-i5-incoming-dslr2` | 50 -> 296 | 0.28 -> 0.58 |
+| `ucsd-i5-incoming` | 57 -> 1,239 | 0.17 -> 0.57 |
+| `ucsd-i5-incoming-2` | 50 -> 296 | 0.28 -> 0.58 |
 | `16th-st-2` | 77 -> 566 | 0.26 -> 0.52 |
 | `16th-st` | 326 -> 1,038 | 0.28 -> 0.49 |
 | `i5-incoming` | 310 -> 805 | 0.30 -> 0.46 |
