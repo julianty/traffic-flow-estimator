@@ -1,4 +1,4 @@
-// Times nms() (max-heap ordering) against brute_force_nms() (std::sort ordering),
+// Times nms() (max-heap ordering) against brute_force_nms() (repeated linear scan for the best blob),
 // and checks that they return identical output.
 //
 // Part 1: real blobs from a clip (the same pipeline and clip as ccl_bench), the case the
@@ -104,7 +104,7 @@ namespace {
             const auto& set = pass == 0 ? raw : filtered;
             long long nTotal = 0, keptTotal = 0;
             int maxN = 0, mismatches = 0;
-            double usHeap = 0, usSort = 0;
+            double usHeap = 0, usBrute = 0;
             for (const auto& b : set) {
                 nTotal += (long long)b.size();
                 maxN = std::max(maxN, (int)b.size());
@@ -112,15 +112,15 @@ namespace {
                 keptTotal += (long long)a.size();
                 if (!sameBlobs(a, s)) mismatches++;
                 usHeap += timeCalls(nms, b, reps);
-                usSort += timeCalls(brute_force_nms, b, reps);
+                usBrute += timeCalls(brute_force_nms, b, reps);
             }
             long long calls = (long long)set.size() * reps;
             std::cout << "\n" << (pass == 0 ? "Before area filter" : "After area filter (area >= 200)")
                       << ": " << (double)nTotal / set.size() << " blobs/frame avg (max " << maxN
                       << "), " << (double)keptTotal / set.size() << " kept/frame\n"
-                      << "  heap vs sort output mismatches: " << mismatches << "/" << set.size() << "\n"
+                      << "  heap vs brute-force output mismatches: " << mismatches << "/" << set.size() << "\n"
                       << "  nms() heap        : " << usHeap / calls << " us/call\n"
-                      << "  sort-based version: " << usSort / calls << " us/call\n";
+                      << "  brute_force_nms() scan: " << usBrute / calls << " us/call\n";
         }
     }
 
@@ -129,7 +129,7 @@ namespace {
                   << "sparse = boxes spread out, most survive; dense = boxes piled up, most suppressed\n";
         std::mt19937 rng(12345);
         for (const char* shape : {"sparse", "dense"}) {
-            std::cout << "\n" << shape << "\n   n     kept   heap (us)   sort (us)   outputs equal\n";
+            std::cout << "\n" << shape << "\n   n     kept   heap (us)   brute force (us)   outputs equal\n";
             for (int n : {10, 100, 1000, 10000}) {
                 // sparse: constant density as n grows; dense: fixed 300x300 canvas
                 int canvas = shape[0] == 's' ? (int)(80 * std::sqrt((double)n)) : 300;
@@ -137,8 +137,8 @@ namespace {
                 int reps = std::max(1, 20000 / n);
                 auto a = nms(blobs, iouThreshold), s = brute_force_nms(blobs, iouThreshold);
                 double usHeap = timeCalls(nms, blobs, reps) / reps;
-                double usSort = timeCalls(brute_force_nms, blobs, reps) / reps;
-                std::cout << "  " << n << "\t" << a.size() << "\t" << usHeap << "\t" << usSort << "\t"
+                double usBrute = timeCalls(brute_force_nms, blobs, reps) / reps;
+                std::cout << "  " << n << "\t" << a.size() << "\t" << usHeap << "\t" << usBrute << "\t"
                           << (sameBlobs(a, s) ? "yes" : "NO") << "\n";
             }
         }
