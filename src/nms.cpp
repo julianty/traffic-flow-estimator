@@ -95,28 +95,41 @@ std::vector<Blob> nms(const std::vector<Blob>& blobs, double iouThreshold) {
 std::vector<Blob> brute_force_nms(const std::vector<Blob>& blobs, double iouThreshold) {
     // Create a copy
     std::vector<Blob> blobs_copy = blobs;
-    // Sort by rank order
-    std::sort(blobs_copy.begin(), blobs_copy.end(), [](const Blob& b1, const Blob& b2) {return prefer(b1, b2);});
 
     // Initialize keep
     std::vector<Blob> keep{};
 
-    // Compare each blob in rank order against the keep vector
-    for (size_t i=0; i<blobs_copy.size(); i++) {
-        const Blob& current = blobs_copy[i];
-
-        // Check against kept blobs
-        bool disqualify = false;
-        for (size_t j=0; j<keep.size(); j++) {
-            const Blob& other = keep[j];
-            double score = iouScore(current.bounding_box, other.bounding_box);
-            if (score > iouThreshold) {
-                disqualify = true;
-                break;
+    // Loop until blobs_copy is empty;
+    while (blobs_copy.size() > 0) {
+        // Find the highest ranked blob
+        int best_idx = -1;
+        for (size_t i=0; i < blobs_copy.size(); i++) {
+            if (best_idx == -1 || prefer(blobs_copy[i], blobs_copy[best_idx])) {
+                // If there's no best, or the current beats best:
+                best_idx = i;
             }
         }
-        // Save it if it wasn't disqualified
-        if (!disqualify) keep.push_back(current);
+        Blob best = blobs_copy[best_idx];
+        // Remove best_idx from blobs_copy
+        std::swap(blobs_copy[best_idx], blobs_copy.back());
+        blobs_copy.pop_back();
+
+        // Initialize keep_best flag
+        bool keep_best = true;
+
+        // Check best against kept
+        for (auto& kept : keep) {
+            // Check IoU score
+            double score = iouScore(best.bounding_box, kept.bounding_box);            
+            if (score > iouThreshold ) {
+                // kept is overlapping best, so just drop it
+                keep_best = false;
+            }
+        }
+
+        if (keep_best) {
+            keep.push_back(best);
+        }
     }
     return keep;
 }
