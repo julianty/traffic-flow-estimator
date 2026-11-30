@@ -1,12 +1,14 @@
 // Times label() (BFS), brute_force_label() (label propagation) and
-// cv::connectedComponentsWithStats on the same pre-computed masks, and checks
-// that BFS and brute force agree exactly (label image + blobs, same order).
+// cv::connectedComponentsWithStats on the same masks, and checks that BFS and
+// brute force agree exactly (label image + blobs, same order).
 //
 // Usage (run from the repo root):
 //   build/ccl_bench.exe [video=source-videos/ucsd-i5-incoming-stabilized-boosted-dslr.mp4]
-//                       [scale=0.5] [frames=100] [skip=121]
-// MOG2 / threshold / morphology run once up front and are NOT timed; only the
-// labeling calls are inside the stopwatches.
+//                       [scale=0.5] [frames=0] [skip=121]
+// frames = 0 means every frame from skip to the end of the clip.
+// Each mask is built and labeled in the same loop iteration (masks are not
+// stored, so a full 4K clip fits in memory). MOG2 / threshold / morphology are
+// NOT timed; only the labeling calls are inside the stopwatches.
 #include <algorithm>
 #include <chrono>
 #include <iostream>
@@ -51,8 +53,8 @@ namespace {
 int main(int argc, char* argv[]) {
     std::string path = argc > 1 ? argv[1] : "source-videos/ucsd-i5-incoming-stabilized-boosted-dslr.mp4";
     double scale = argc > 2 ? std::stod(argv[2]) : 0.5;
-    int numFrames = argc > 3 ? std::stoi(argv[3]) : 100;
-    int skip = argc > 4 ? std::stoi(argv[4]) : 121;  // first frame to keep (1-based)
+    int numFrames = argc > 3 ? std::stoi(argv[3]) : 0;  // 0 = to the end of the clip
+    int skip = argc > 4 ? std::stoi(argv[4]) : 121;     // first frame to keep (1-based)
 
     cv::VideoCapture cap(path);
     if (!cap.isOpened()) {
@@ -60,16 +62,24 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    // ---- Build the masks (untimed) ----
     cv::Ptr<cv::BackgroundSubtractorMOG2> mog2 = cv::createBackgroundSubtractorMOG2(500, 16.0, true);
     cv::Mat openKernel = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(openKernelSize, openKernelSize));
     cv::Mat closeKernel = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(closeKernelSize, closeKernelSize));
-    std::vector<cv::Mat> masks;
+
+    // Index 0 = 4-connectivity, 1 = 8-connectivity
+    const int knValues[2] = {4, 8};
+    Timing tBfs[2], tBf[2], tCv[2];
+    int mismatches[2] = {0, 0};
+    long long blobTotal[2] = {0, 0};
+
     cv::Mat img, scaled, mask, binMask, filtered;
-    int frame = 0;
+    cv::Mat labelsBfs, labelsBf, cvLabels, stats, centroids;
+    std::vector<Blob> blobsBfs, blobsBf;
+    int frame = 0, n = 0;
     long long fgPixels = 0;
-    while ((int)masks.size() < numFrames && cap.read(img)) {
+    while ((numFrames <= 0 || n < numFrames) && cap.read(img)) {
         frame++;
+        // ---- Build the mask (untimed) ----
         if (scale == 1.0) scaled = img;
         else cv::resize(img, scaled, cv::Size(), scale, scale, cv::INTER_AREA);
         mog2->apply(scaled, mask, 0.003);  // same fixed rate as main
@@ -77,51 +87,47 @@ int main(int argc, char* argv[]) {
         cv::threshold(mask, binMask, 200, 255, cv::THRESH_BINARY);
         cv::morphologyEx(binMask, filtered, cv::MORPH_OPEN, openKernel);
         cv::morphologyEx(filtered, filtered, cv::MORPH_CLOSE, closeKernel);
-        masks.push_back(filtered.clone());
         fgPixels += cv::countNonZero(filtered);
+        n++;
+
+        // ---- Time and verify, per connectivity ----
+        for (int k = 0; k < 2; k++) {
+            Neighbors nb = knValues[k] == 4 ? Neighbors::Four : Neighbors::Eight;
+
+            auto t0 = Clock::now();
+            label(filtered, labelsBfs, blobsBfs, nb);
+            tBfs[k].add(msSince(t0));
+
+            t0 = Clock::now();
+            brute_force_label(filtered, labelsBf, blobsBf, nb);
+            tBf[k].add(msSince(t0));
+
+            t0 = Clock::now();
+            cv::connectedComponentsWithStats(filtered, cvLabels, stats, centroids, knValues[k], CV_32S);
+            tCv[k].add(msSince(t0));
+
+            bool ok = cv::countNonZero(labelsBfs != labelsBf) == 0 && sameBlobs(blobsBfs, blobsBf);
+            if (!ok) mismatches[k]++;
+            blobTotal[k] += (long long)blobsBfs.size();
+        }
     }
-    int n = (int)masks.size();
     if (n == 0) {
         std::cerr << "No frames collected\n";
         return 1;
     }
     std::cout << "Clip: " << path << "\nScale " << scale << ", " << n << " masks (frames " << skip << ".."
-              << skip + n - 1 << "), " << masks[0].cols << "x" << masks[0].rows
+              << skip + n - 1 << "), " << filtered.cols << "x" << filtered.rows
               << ", mean foreground " << fgPixels / n << " px\n";
 
-    // ---- Time and verify, per connectivity ----
-    cv::Mat labelsBfs, labelsBf, cvLabels, stats, centroids;
-    std::vector<Blob> blobsBfs, blobsBf;
     bool allOk = true;
-    for (int kn : {4, 8}) {
-        Neighbors nb = kn == 4 ? Neighbors::Four : Neighbors::Eight;
-        Timing tBfs, tBf, tCv;
-        int mismatches = 0;
-        long long blobTotal = 0;
-        for (const cv::Mat& m : masks) {
-            auto t0 = Clock::now();
-            label(m, labelsBfs, blobsBfs, nb);
-            tBfs.add(msSince(t0));
-
-            t0 = Clock::now();
-            brute_force_label(m, labelsBf, blobsBf, nb);
-            tBf.add(msSince(t0));
-
-            t0 = Clock::now();
-            cv::connectedComponentsWithStats(m, cvLabels, stats, centroids, kn, CV_32S);
-            tCv.add(msSince(t0));
-
-            bool ok = cv::countNonZero(labelsBfs != labelsBf) == 0 && sameBlobs(blobsBfs, blobsBf);
-            if (!ok) mismatches++;
-            blobTotal += (long long)blobsBfs.size();
-        }
-        std::cout << "\n" << kn << "-connectivity (" << blobTotal / n << " blobs/frame avg), "
-                  << "BFS vs brute-force mismatches: " << mismatches << "/" << n << "\n";
-        report("BFS label()         ", tBfs, n);
-        report("brute_force_label() ", tBf, n);
-        report("cv::connectedComp.  ", tCv, n);
-        std::cout << "  brute force / BFS = " << tBf.total / tBfs.total << "x\n";
-        if (mismatches) allOk = false;
+    for (int k = 0; k < 2; k++) {
+        std::cout << "\n" << knValues[k] << "-connectivity (" << blobTotal[k] / n << " blobs/frame avg), "
+                  << "BFS vs brute-force mismatches: " << mismatches[k] << "/" << n << "\n";
+        report("BFS label()         ", tBfs[k], n);
+        report("brute_force_label() ", tBf[k], n);
+        report("cv::connectedComp.  ", tCv[k], n);
+        std::cout << "  brute force / BFS = " << tBf[k].total / tBfs[k].total << "x\n";
+        if (mismatches[k]) allOk = false;
     }
     return allOk ? 0 : 2;
 }
