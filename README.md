@@ -29,15 +29,15 @@ Headless at half resolution (960×540), the whole pipeline runs at about 6–8 m
 
 ## Status
 
-*Last updated Nov 24, 2026. Target finish: Dec 2, 2026.*
+*Last updated Dec 1, 2026. Target finish: Dec 2, 2026.*
 
-- **Done:** the full pipeline above, end to end, on Windows and macOS. Hand-counted ground truth for four clips (two DSLR takes, the opposite direction with 5 lanes, and a sparse 4K urban road used as a failure case), a grading script, and an error analysis that led to the fragment-grouping stage.
-- **Next:** the formal write-up. `ucsd-i5-incoming-phone` (the wider phone framing) is the one clip without a hand count. The stretch goals below are not started and are unlikely to happen.
+- **Done:** the full pipeline above, end to end, on Windows and macOS. Hand-counted ground truth for four clips (two DSLR takes, the opposite direction with 5 lanes, and a sparse 4K urban road used as a failure case), a grading script, an error analysis that led to the fragment-grouping stage, brute-force baselines and benchmarks for labeling and NMS, and the written report (`reports/report.md`).
+- **Not built:** the stretch goals below (ring buffer, KD-tree, velocity and speed, per-lane counts). The error analysis found no tracking errors for them to fix on the I-5 clips, and the time went to grouping and the benchmarks instead. `ucsd-i5-incoming-phone` (the wider phone framing) is the one clip without a hand count.
 
-### Stretch goals
+### Stretch goals (not built)
 - Ring buffer of recent centroids per track: velocity estimates (pixels/frame) and position prediction for missed frames
 - Speed in world units (needs pixel↔world calibration) and per-lane counts
-- KD-tree for nearest-neighbor matching (likely unnecessary at under 10 blobs per frame; may be kept as a scaling comparison instead)
+- KD-tree for nearest-neighbor matching (unnecessary at under 10 blobs per frame)
 
 ## Tech stack
 
@@ -141,13 +141,22 @@ There were no merged vehicles and no lost-and-respawned tracks on this footage. 
 
 **Caveats.** The two DSLR clips were shot on the same day from the same overpass, and the grouping thresholds were sized using the fragment boxes from both clips' errors, so `ucsd-i5-incoming-2` is not a fully held-out test for that stage. `ucsd-i5-outgoing` and `urban-road` were never used for tuning, so they are the held-out results; `ucsd-i5-incoming-phone` has no hand count. All clips except `urban-road` are the author's footage from one overpass, so the results say little about other roads. The grouping gap is in processing-scale pixels, so it is only calibrated for `--scale 0.5`.
 
+## Data-structure comparisons
+
+Each structure I wrote was compared with a simpler alternative on the same inputs, with the outputs checked for exact agreement (`--scale 0.5`, `-O2`, every post-warm-up frame of each clip; full tables are in the report, Section 3):
+
+- **BFS labeling vs. label propagation** (`scratch/ccl_bench`): BFS is 17.5-104x faster at 4-connectivity and 8.4-63x at 8-connectivity (about 1 ms per frame vs. 15-21 ms on the I-5 clips). This is the one comparison with a clear win.
+- **Heap NMS vs. selection-scan NMS** (`scratch/nms_bench`): identical output on all 9,740 frames and about the same speed (0.16 vs. 0.15 µs per call on `ucsd-i5-incoming`), because there are only 2-9 blobs per frame. The heap pulls ahead only on synthetic input of thousands of boxes (2.6x at 10,000). NMS changed the blob list on just 2 of 23,454 frames across 12 clips, since the morphology close already fuses fragments.
+- **Union-find grouping** and **matching** were checked for correctness only, not timed.
+
 ## Repository layout
 
 | Path | Contents |
 |---|---|
 | `src/` | The pipeline: `main.cpp` (frame loop, display, controls), `args.*` (CLI), `ccl.*` (BFS labeling), `heap.*` + `nms.*` (heap NMS), `unionfind.*` + `group.*` (fragment grouping), `tracker.*`, `meta.*` (clip metadata) |
-| `scratch/` | Check programs (`ccl_check`, `heap_check`, `nms_check`, `unionfind_check`, `group_check`), tuning and diagnostic tools (`mog2_tune`, `warmup_check`, `blob_dump`, `frame_grid`, `make_demo`), `grade.py`, `stabilize.py` |
+| `scratch/` | Check programs (`ccl_check`, `heap_check`, `nms_check`, `unionfind_check`, `group_check`), benchmarks (`ccl_bench`, `nms_bench`, `run_nms_bench.sh`), tuning and diagnostic tools (`mog2_tune`, `warmup_check`, `blob_dump`, `frame_grid`, `make_demo`, `stage_stills`), `grade.py`, `stabilize.py`, and the figure scripts (`bfs_figure.py`, `clip_montage.py`, `pipeline_figure.sh`). Plain `make` builds only `main`; build a tool by name, e.g. `make build/ccl_bench.exe` (`stage_stills` has no rule: `g++ -std=c++17 -O2 scratch/stage_stills.cpp src/ccl.cpp src/heap.cpp src/nms.cpp src/unionfind.cpp src/group.cpp src/meta.cpp src/tracker.cpp -o build/stage_stills.exe $(pkg-config --cflags --libs opencv5)`) |
 | `ground-truth/` | Hand-counted crossings per clip |
-| `docs/media/` | README images, rendered with `scratch/make_demo` |
+| `docs/media/` | Images used in the README and the report: pipeline figures, grading plots, error frames |
 | `source-videos/meta.json` | Per-clip metadata: source, resolution, stability, role, count line, ground-truth file |
-| `reports/`, `PROGRESS_LOG.md`, `log.md` | Weekly progress reports and working notes |
+| `reports/` | `report.md` (the final report) and the weekly progress reports `week-NN.md` |
+| `PROGRESS_LOG.md`, `log.md` | Working notes |
