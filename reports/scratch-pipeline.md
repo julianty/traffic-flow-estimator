@@ -62,6 +62,10 @@ The connectivity of pixels was tested with a 4-neighbor and an 8-neighbor approa
 The correctness for the algorithm was checked against the OpenCV algorithm `cv::connectedComponentsWithStats` frame by frame, and had 0 mismatches.
 Part of this step is the area filter which drops connected components with fewer than 200 pixels. One consequence is that some small vehicles such as motorcycles in the distance can be dropped during this step.
 
+![BFS labeling on a 10x5 mask in three panels: the scan finds a seed, BFS visits the blob in numbered order, and each blob gets a label, bounding box and centroid](../docs/media/bfs-grid.png)
+
+_Figure 3. BFS connected-components labeling on a 10x5 example mask (4-neighbor connectivity, neighbors visited up, left, right, down, as in `src/ccl.cpp`). The scan reaches the first foreground pixel and starts a flood fill from it (panel 1). The numbers in panel 2 are the order pixels leave the queue; the shade shows distance from the seed. The scan later reaches the second blob and repeats the process (panel 3), recording area, bounding box and centroid for each._
+
 ### 2.4 Non-max suppression (**your max-heap**)
 
 - Input: the filtered blob list. Output: the blobs with overlapping duplicates removed.
