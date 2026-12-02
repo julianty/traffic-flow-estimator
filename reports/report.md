@@ -4,7 +4,7 @@ Alexander Julian Ty · CISC 187, Data Structures (C++), Honors Contract · Decem
 
 ## Abstract
 
-This is a report of a classic traffic flow estimator done for my honors project. It finds foreground pixels using OpenCV's MOG2 background subtractor, cleaned with morphology, labeled via flood-fill bfs, filtered by non-max suppression, merged via union-find, and tracked across frames to count crossings. I implemented labeleing, heap, union-find, and the tracker myself, and compared the labeling and NMS with simpler brute-force solutions as a study for the class.
+This is a report of a classic traffic flow estimator done for my honors project. It finds foreground pixels using OpenCV's MOG2 background subtractor, cleaned with morphology, labeled via flood-fill BFS, filtered by non-max suppression, merged via union-find, and tracked across frames to count crossings. I implemented labeling, heap, union-find, and the tracker myself, and compared the labeling and NMS with simpler brute-force solutions as a study for the class.
 On hand-counted footage from an I-5 overpass, the pipeline matched 71 of 71 and 65 of 65 crossings on two clips and 98 of 98 on a third with one false count, with no re-tuning on the last two. On a deliberately hard urban clip it found 22 of 26, and the misses were vehicles merged into one blob. BFS labeling was 8 to 104 times faster than label propagation, while the heap-based NMS was no faster than a selection scan at real input sizes.
 
 ## 1. Introduction
@@ -94,7 +94,7 @@ Each of these passes requires a kernel size. I chose a 3x3 kernel for the "open"
 
 ![Morphology on a small binary mask in three panels: the raw mask, after a 3x3 open, and after a 7x7 close](../docs/media/morphology-grid.png)
 
-_Figure 3. Morphology on a 24x16 example mask (3x3 open, then 7x7 close, as in `main`). The raw mask (panel 1) has seven components: two halves of one vehicle split by a 1-pixel crack, and five specks. The open removes every blob smaller than the kernel (orange, panel 2), which leaves the two halves. The close fills gaps narrower than the kernel (green, panel 3), so the two halves become one component. A wider close kernel would also bridge the gap between two nearby vehicles, which is why 9x9 merged cars on the real footage._
+_Figure 3. Morphology on a 24x16 example mask. The open (panel 2) removes the specks, which are smaller than the kernel (orange). The close (panel 3) fills the crack, which is narrower than the kernel (green), so the two halves become one component. A wider close kernel would also bridge the gap between two nearby vehicles, which is why 9x9 merged cars on the real footage._
 
 ### 2.3 Connected-components labeling
 
@@ -115,7 +115,7 @@ The algorithm proceeds as follows. First, build a max-heap based on the total ar
 
 ![Heap-based NMS on four example boxes: the boxes ranked by area, the IoU check of box B against the kept box A, and the result](../docs/media/nms-boxes.png)
 
-_Figure 5. Heap-based NMS on four example boxes (IoU threshold 0.5; areas are in grid cells). The max-heap pops them largest area first: A, B, C, D (panel 1). A is kept because nothing is kept yet. B is next; its intersection with A is 35 cells of a 61-cell union, an IoU of 0.57, which is above the threshold, so B is dropped (panel 2). C overlaps A only slightly (IoU 0.03) and D overlaps nothing, so both are kept (panel 3)._
+_Figure 5. Heap-based NMS on four example boxes (IoU threshold 0.5). A, the largest, is kept. B overlaps A with an IoU of 0.57 (35 of 61 cells), above the threshold, so B is dropped. C (IoU 0.03) and D (no overlap) are kept._
 
 ### 2.5 Fragment grouping
 
@@ -129,7 +129,7 @@ These were tuned for the highway footage, hence favoring the vertical gap. To ge
 
 ![Fragment grouping on four example blobs in three panels: the blobs, the pairwise tests, and the merged result](../docs/media/grouping-boxes.png)
 
-_Figure 6. Fragment grouping on four example blobs (x-overlap at least 0.5 of the narrower box, vertical gap at most 10 px, as in `main`). P and Q are two fragments of one vehicle: their x-extents overlap fully and the gap between them is 4 px, so they are united (panel 2). Q and R overlap in x but are 13 px apart, and P and S do not overlap in x at all, so neither pair is united. Each group becomes one blob with the union of the boxes, the summed area and the area-weighted centroid (panel 3)._
+_Figure 6. Fragment grouping on four example blobs. P and Q overlap fully in x and are 4 px apart, so they are united. Q and R are 13 px apart, and P and S do not overlap in x, so neither pair is united. Each group becomes one blob: the union of the boxes, the summed area and the area-weighted centroid._
 
 ### 2.6 Tracking and counting
 
@@ -231,9 +231,9 @@ The `-g` column is the build the Makefile produces by default (debug symbols, no
 
 ![Stacked horizontal bars of per-frame time by stage for three clips: decode, resize, MOG2, threshold and morphology, BFS labeling, and the area filter, NMS, grouping and tracker](../docs/media/timing-stacked.png)
 
-_Figure 7. Time per frame by stage in the `-O2` build at `--scale 0.5`, the mean of three runs over every frame of each clip. Blue stages are OpenCV's, orange ones are mine. The last segment (area filter, NMS, grouping and tracker, about 0.01 ms or less together) is too thin to see. The dashed line is the 16.7 ms frame budget at 60 fps._
+_Figure 7. Time per frame by stage in the `-O2` build at `--scale 0.5` (mean of three runs). Blue stages are OpenCV's, orange ones are mine; the last segment (area filter, NMS, grouping, tracker) is too thin to see. The dashed line is the 16.7 ms budget at 60 fps._
 
-Each stage was timed with `std::chrono::steady_clock` around its call (`scratch/stage_timing.cpp`, which repeats `main`'s stages and gives the same crossing counts). Its totals, 4.8 ms on the two 1080p clips and 21.7 ms on `urban-road`, are within about 4% of the whole-run figures above (4.98, 4.94 and 22.6 ms). The small difference is probably process start-up and the loop itself, which the per-stage timers leave out; I did not check. MOG2 is the largest stage: 2.75 ms, or 58% of the frame, on the I-5 clips and 52% on `urban-road`. Decoding is next at about 15%. BFS labeling takes 0.73 ms, also about 15% of the frame, which makes it the only stage I wrote that shows up in the chart. Resizing, thresholding and the two morphology passes together take about 12%. NMS, grouping and tracking take a few microseconds each, about 0.01 ms or less combined, so the data structures that make up most of the project cost almost nothing per frame compared with the OpenCV stages around them. On `urban-road`, labeling takes 4.17 ms (19%) because the processing frame is 1920x1080, four times the pixels of the 960x540 I-5 frames.
+Each stage was timed with `std::chrono::steady_clock` around its call (`scratch/stage_timing.cpp`, which repeats `main`'s stages and gives the same crossing counts); the totals are within about 4% of the whole-run figures above. MOG2 is the largest stage: 2.75 ms, or 58% of the frame, on the I-5 clips and 52% on `urban-road`. Decoding and BFS labeling (0.73 ms) take about 15% each, and resizing, thresholding and the two morphology passes together take about 12%. NMS, grouping and tracking take about 0.01 ms or less combined, so apart from BFS labeling the data structures I wrote cost almost nothing per frame next to the OpenCV stages around them. On `urban-road`, labeling takes 4.17 ms (19%) because the processing frame is 1920x1080, four times the pixels of the I-5 frames.
 
 ## 4. Ground truth and accuracy
 
@@ -286,10 +286,6 @@ Further investigation could find the bounds on this frame window.
 
 _Figure 8. `ucsd-i5-incoming`: ground-truth crossings (top) and pipeline crossings (bottom) over the whole clip, with each matched pair joined by a line. All 71 crossings are matched; there are no misses or false counts. The grey band is the 120-frame warm-up, where counting is off._
 
-![Histogram of pipeline minus ground-truth frame for the 71 matched crossings, centred on -2](../docs/media/grade-incoming-offset-hist.png)
-
-_Figure 9. `ucsd-i5-incoming`: pipeline frame minus ground-truth frame for the 71 matched crossings. The median is -2 frames and 62 of 71 are within 3 frames, far inside the +-15 window. A negative offset means the pipeline crossed before the human mark._
-
 ### 4.4 Effect of grouping (before / after)
 
 "Before" = `main` with the `groupFragments` call bypassed (reproduces the first grades exactly).
@@ -306,7 +302,7 @@ When testing an unrelated clip `urban-road` which seems to be a non-highway road
 
 ### 4.5 Error analysis
 
-Every error falls into one of four kinds. The table counts them and names the frame shown in this section; the other frames are in Appendix B. Frames were rendered with `make_demo` (left half: video with boxes, track IDs and the red count line; right half: the cleaned mask). The "before grouping" frames use the same pipeline with the `groupFragments` call bypassed.
+Every error falls into one of four kinds. The table counts them and names the frame shown in this section; the others are listed in Appendix B. Frames were rendered with `make_demo` (left half: video with boxes, track IDs and the red count line; right half: the cleaned mask). The "before grouping" frames use the same pipeline with the `groupFragments` call bypassed.
 
 | Kind of error                                  | Errors                          | Where                                                                 | Shown here              | Others in Appendix B            |
 | ---------------------------------------------- | ------------------------------- | --------------------------------------------------------------------- | ----------------------- | ------------------------------- |
@@ -315,29 +311,29 @@ Every error falls into one of four kinds. The table counts them and names the fr
 | Two vehicles merged by grouping (miss)         | 1                               | `urban-road` 471                                                      | `urban-road` 471        | the same frame without grouping |
 | A track with no vehicle (false count)          | 2                               | `ucsd-i5-outgoing` 326, `urban-road` 2223                             | `ucsd-i5-outgoing` 326  | 2223                            |
 
-**Split vehicle.** Figure 10 shows the silver car on the right as two stacked boxes, each with its own track, and each track crosses the line and is counted. This is the kind that grouping was built to fix; every real error on the I-5 clips before grouping was of this kind.
+**Split vehicle.** Figure 9 shows the silver car on the right as two stacked boxes, each with its own track, and each track crosses the line and is counted. This is the kind that grouping was built to fix; every real error on the I-5 clips before grouping was of this kind.
 
 ![ucsd-i5-incoming frame 1209 before grouping: the silver car on the right is two stacked boxes, tracks 82 and 26](../docs/media/errors/incoming-1209-split-car-nogroup.png)
 
-_Figure 10. `ucsd-i5-incoming`, frame 1209, grouping off. The car at the right edge of the frame is split into two components, so two tracks (82 and 26) cross the count line and the car is counted twice._
+_Figure 9. `ucsd-i5-incoming`, frame 1209, grouping off. The car at the right edge of the frame is split into two components, so two tracks (82 and 26) cross the count line and the car is counted twice._
 
-**Merged in the mask.** Figure 11 shows the white SUV and the grey car behind it as one connected region in the mask, so they get one box and one track. The pipeline records one crossing for two vehicles. Frames 377 and 922 look the same way. These look identical with grouping on or off, so the merge happens before grouping and any fix is at the mask stage: splitting blobs, or a smaller close kernel. I did not try a smaller kernel on this clip. It would split more vehicles, and it is a trade-off rather than a fix (Section 5.1).
+**Merged in the mask.** Figure 10 shows the white SUV and the grey car behind it as one connected region in the mask, so they get one box and one track. The pipeline records one crossing for two vehicles. Frames 377 and 922 look the same way. These look identical with grouping on or off, so the merge happens before grouping and any fix is at the mask stage: splitting blobs, or a smaller close kernel. I did not try a smaller kernel on this clip. It would split more vehicles, and it is a trade-off rather than a fix (Section 5.1).
 
 ![urban-road frame 178: a white SUV and a grey car behind it form one connected region in the mask and one box](../docs/media/errors/urban-178-merged.png)
 
-_Figure 11. `urban-road`, frame 178 (same with grouping off). Two cars overlap in the image and the mask joins them into one blob. One crossing is counted for two vehicles, which is a miss._
+_Figure 10. `urban-road`, frame 178 (same with grouping off). Two cars overlap in the image and the mask joins them into one blob. One crossing is counted for two vehicles, which is a miss._
 
-**Merged by grouping.** Figure 12 is the one miss that grouping caused. With grouping off, the two cars are separate boxes (Appendix B shows that frame); with it on, the rule united them: their boxes overlap in x by about 0.53 of the narrower box's width (the threshold is 0.5) and are a few pixels apart in y (the limit is 10). This is the cost of the grouping rule, which was sized for vertical traffic.
+**Merged by grouping.** Figure 11 is the one miss that grouping caused. With grouping off, the two cars are separate boxes; with it on, the rule united them: their boxes overlap in x by about 0.53 of the narrower box's width (the threshold is 0.5) and are a few pixels apart in y (the limit is 10). This is the cost of the grouping rule, which was sized for vertical traffic.
 
 ![urban-road frame 471 with grouping: two cars in adjacent lanes share one box covering the whole frame](../docs/media/errors/urban-471-grouped.png)
 
-_Figure 12. `urban-road`, frame 471, grouping on. Two cars in adjacent lanes are united into one box. The crossing at this frame is missed._
+_Figure 11. `urban-road`, frame 471, grouping on. Two cars in adjacent lanes are united into one box. The crossing at this frame is missed._
 
-**A track with no vehicle.** Figure 13 shows a cloud of small specks in the mask on empty pavement just above the count line, ahead of the car that crosses a few frames later. Some become tracks (track 37 is the small box on the line) and cross it. I did not identify what produced the specks. The other example, `urban-road` 2223, is a frame with no car on the road at all; the mask shows only thin lines along the curb and rail edges, which suggests a small camera shift, though I did not confirm that.
+**A track with no vehicle.** Figure 12 shows a cloud of small specks in the mask on empty pavement just above the count line, ahead of the car that crosses a few frames later. Some become tracks (track 37 is the small box on the line) and cross it. I did not identify what produced the specks. The other example, `urban-road` 2223, is a frame with no car on the road at all; the mask shows only thin lines along the curb and rail edges, which suggests a small camera shift, though I did not confirm that.
 
 ![ucsd-i5-outgoing frame 326: a cloud of specks on empty pavement above the count line, with a small box on the line](../docs/media/errors/outgoing-326-specks.png)
 
-_Figure 13. `ucsd-i5-outgoing`, frame 326. A car (bottom) is correctly one blob; a cloud of mask specks on the empty pavement above the line produces a track that crosses it, a false count._
+_Figure 12. `ucsd-i5-outgoing`, frame 326. A car (bottom) is correctly one blob; a cloud of mask specks on the empty pavement above the line produces a track that crosses it, a false count._
 
 ### 4.6 Threats to validity / honest caveats
 
@@ -361,26 +357,20 @@ A missed track keeps its stale position because there is no velocity prediction;
 
 **Frame-based constants.** `maxMissed` (5), `warmupFrames` (120) and the +-15 frame grading window are counted in frames. They were set on 25 fps footage and then used on 60 fps footage, so they cover less than half the real time they did originally. The fix would be to specify a millisecond delay instead, say 250ms, and calculate the frame window from there.
 
-**NMS rarely acts.** NMS changed the blob list on 2 of 23,454 post-warm-up frames across 12 clips (Appendix A). Connected components are fragments of vehicles, not duplicate detections, and a small box nested in a large one has a low IoU, so plain IoU does not suppress it. The heap is correct and tested, but at 2 to 9 blobs per frame it is no faster than a selection scan (Section 3). It is a data-structure exercise on this problem, not a performance win.
-
-**Evaluation limits.** One person counted the ground truth, three of four clips come from one overpass on one day, and totals are small enough that one error moves recall by 1 to 1.5%.
+**NMS rarely acts.** NMS changed the blob list on 2 of 23,454 post-warm-up frames (Section 3.3 and Appendix A). Connected components are fragments of vehicles, not duplicate detections, and a small box nested in a large one has a low IoU, so plain IoU does not suppress it. The heap is correct and tested, but it is a data-structure exercise on this problem, not a performance win.
 
 ### 5.2 Future work
 
 In order of how directly the evidence points at them:
 
-1. **Split merged blobs.** The only unexplained-by-design errors left on `urban-road` are merges. Two options were scoped earlier and not built: marker-controlled watershed on the distance transform (seed from the blob's thickest parts, grow the seeds back over the blob), and track-seeded splitting (when a blob holds two predicted track positions, run a multi-source BFS from them). The second would reuse the BFS already written. Either would be measured against the same ground truth.
+1. **Split merged blobs.** The only errors left on `urban-road` that the design cannot fix are merges. Two options were scoped and not built: marker-controlled watershed on the distance transform, and track-seeded splitting (a multi-source BFS from the predicted track positions, which would reuse the BFS already written). Either would be measured against the same ground truth.
 2. **Make the grouping rule direction-aware.** Use the vehicle's direction of travel (from the track, or from the count line's normal) in place of "overlap in x, gap in y", and express `maxGapY` as a fraction of the vehicle or frame size instead of pixels at one scale. This would address both the 471 miss and the scale calibration.
-3. **Ring buffer and velocity.** A fixed-size per-track history of centroids gives a velocity in pixels per frame, which feeds position prediction for missed tracks and, with a pixel-to-world calibration, speed. This was the first stretch goal. It was not built because the error analysis found no tracking errors for it to fix on the I-5 clips.
-4. **KD-tree or heap-backed matching.** Nearest-neighbour matching of blobs to tracks is all-pairs today, which is cheap at under 10 of each per frame. A KD-tree would matter only with many more objects. The heap fits the matching step (pop the nearest candidate pair until every track or blob is matched) better than it fits NMS.
-5. **Per-lane counts.** The ground truth already records a lane per crossing; the pipeline would need lane geometry (polygons or boundary lines) and would then be graded per lane.
-6. **A wider and better-controlled evaluation.** A second human counter on the same clips, footage from other sites and times of day, and a run at scale 1.0 to see which constants move.
+3. **Ring buffer, velocity and per-lane counts.** A fixed-size per-track history of centroids gives a velocity in pixels per frame, which feeds position prediction for missed tracks and, with a pixel-to-world calibration, speed. The ground truth already records a lane per crossing, so lane geometry would allow per-lane counts. A KD-tree for matching would only matter with many more objects than the under 10 per frame seen here. None of these was built, because the error analysis found no tracking errors for them to fix on the I-5 clips.
+4. **A wider and better-controlled evaluation.** A second human counter on the same clips, footage from other sites and times of day, and a run at scale 1.0 to see which constants move.
 
 ### 5.3 Conclusion
 
-A classical pipeline, with MOG2, morphology, a hand-written BFS labeling, heap-based NMS, union-find fragment grouping and a greedy tracker, counted the vehicles crossing a line exactly on the main clip (71 of 71) and on one validation clip (65 of 65), and within one false count on the other (99 against 98), with no re-tuning on the validation clips. On the failure-case clip it reached 23 against 26, with four misses and one false count, and the misses were merged vehicles, which is the limit of connected components.
-
-The data structures differ in how much they mattered. BFS labeling was the clear win over label propagation (about 17 to 104 times faster at 4-connectivity across the three clips). Union-find grouping removed every false count on the two DSLR clips, at the cost of one extra miss on `urban-road`. The max-heap was correct and matched the brute-force alternative, but NMS almost never changes the result on this problem. The stretch structures, the ring buffer and the KD-tree, were not built.
+A classical pipeline of MOG2, morphology, hand-written BFS labeling, heap-based NMS, union-find fragment grouping and a greedy tracker counted the vehicles crossing a line exactly on the main clip (71 of 71) and on one validation clip (65 of 65), and within one false count on the other (99 against 98), with no re-tuning on the validation clips. On the failure-case clip it reached 23 against 26; the misses were merged vehicles, which is the limit of connected components. Of the data structures, BFS labeling was the clear win over label propagation (about 17 to 104 times faster at 4-connectivity), union-find grouping removed every false count on the two DSLR clips at the cost of one extra miss on `urban-road`, and the max-heap was correct but NMS almost never changes the result here. The stretch structures, the ring buffer and the KD-tree, were not built.
 
 The main lesson is that on this footage the accuracy was decided at the mask stage, not by the data structures downstream: every real error was a vehicle fragmented or merged before tracking began.
 
@@ -412,28 +402,9 @@ The main lesson is that on this footage the accuracy was decided at the mask sta
 | `i5-incoming`            | 975            | 0                           | 0                         | 2.7 -> 3.4                                     |
 | **Total**                | **23,454**     | **2**                       | **231**                   |                                                |
 
-### A.2 How close blob pairs came to the threshold
+### A.2 Interpretation
 
-Every pair of blobs going into NMS in a frame, counted over the whole clip. "Overlapping" means the two boxes share at least one pixel. NMS can only fire when the largest IoU is above 0.5.
-
-| Clip                     | Overlapping pairs (normal -> no morphology) | Largest IoU (normal -> no morphology) |
-| ------------------------ | ------------------------------------------- | ------------------------------------- |
-| `auckland-fwy`           | 9,179 -> 36,549                             | 0.47 -> 0.64                          |
-| `auckland-hwy`           | 5,055 -> 26,662                             | 0.57 -> 0.68                          |
-| `motorway-vertical`      | 593 -> 1,147                                | 0.42 -> 0.67                          |
-| `urban-road`             | 1,800 -> 5,337                              | 0.53 -> 0.75                          |
-| `ucsd-i5-incoming-phone` | 214 -> 846                                  | 0.26 -> 0.73                          |
-| `ucsd-i5-outgoing`       | 187 -> 2,015                                | 0.28 -> 0.63                          |
-| `birdseye-4way`          | 6 -> 200                                    | 0.14 -> 0.54                          |
-| `ucsd-i5-incoming`       | 57 -> 1,239                                 | 0.17 -> 0.57                          |
-| `ucsd-i5-incoming-2`     | 50 -> 296                                   | 0.28 -> 0.58                          |
-| `16th-st-2`              | 77 -> 566                                   | 0.26 -> 0.52                          |
-| `16th-st`                | 326 -> 1,038                                | 0.28 -> 0.49                          |
-| `i5-incoming`            | 310 -> 805                                  | 0.30 -> 0.46                          |
-
-### A.3 Interpretation
-
-With morphology, the largest IoU on 10 of the 12 clips never reaches 0.5, so NMS cannot fire at all. Turning morphology off raises the blob count, the number of overlapping pairs, and the largest IoU on every clip. The likely mechanism is that the 7x7 close fuses neighbouring fragments of one vehicle into a single component. Without it, a vehicle can break into fragments whose boxes overlap heavily. I inferred this from the counts and did not confirm it by inspecting frames.
+With the normal pipeline NMS acted on 2 of 23,454 frames, and with morphology off on 231 (1%). Turning morphology off also raises the number of blobs entering NMS on every clip. The likely mechanism is that the 7x7 close fuses neighbouring fragments of one vehicle into a single component. Without it, a vehicle can break into fragments whose boxes overlap heavily. I inferred this from the counts and did not confirm it by inspecting frames.
 
 Removing small islands is not the cause. The area filter drops them in both runs. A small box inside a large one also has an IoU of roughly (small area / large area), far below 0.5, so NMS would not remove it anyway.
 
@@ -441,48 +412,19 @@ Removing small islands is not the cause. The area filter drops them in both runs
 
 Section 4.5 shows one example of each kind of error. This appendix lists all of them. Frames were rendered with `make_demo` (scale 0.5, a 13-frame window around each error, left half the video with boxes, track IDs and the red count line, right half the cleaned mask). "Before grouping" frames use `group=0`. For the grade, a false count is a pipeline crossing with no ground-truth crossing within +-15 frames and a miss is the reverse (Section 4.2).
 
-### B.1 The errors
-
-| Clip                 | Frame                                    | Type         | What the frame shows                                                                                                                                                                                            | Cause                                                                                                                                   | Figure         |
-| -------------------- | ---------------------------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| `ucsd-i5-incoming`   | 1206/1212 (shown: 1209, before grouping) | false counts | The silver car on the right is two stacked boxes (tracks 82 and 26); each track crosses the line                                                                                                                | One car split into two blobs                                                                                                            | Figure 10      |
-| `ucsd-i5-incoming`   | 1667/1679 (shown: 1679, before grouping) | false counts | The maintenance truck's ladder rack is its own small box (track 109), separate from the cab (track 106); both cross the line                                                                                    | One truck split into two blobs (rack and cab)                                                                                           | B.1            |
-| `ucsd-i5-incoming-2` | 1014 (shown: 1006, before grouping)      | false count  | A thin box (track 63) sits on the SUV's roof rack above the main box                                                                                                                                            | SUV roof rack became a second blob                                                                                                      | B.2            |
-| `ucsd-i5-outgoing`   | 326                                      | false count  | The car at the bottom is a clean blob; just above the line is a cloud of small mask specks on empty pavement. Track 37 is a small box on the line; track 39's large box is the speck cloud grouped with the car | Specks on empty pavement become tracks that cross; **cause of the specks not identified**                                               | Figure 13      |
-| `urban-road`         | 178                                      | miss         | The white SUV and the grey car behind it are one connected region in the mask, one box; the same with grouping off                                                                                              | Two cars merged in the mask                                                                                                             | Figure 11      |
-| `urban-road`         | 377                                      | miss         | The red SUV and the dark car behind it are joined by a thin neck in the mask, one box; the same with grouping off                                                                                               | Two cars merged in the mask                                                                                                             | B.3            |
-| `urban-road`         | 471                                      | miss         | Two cars in adjacent lanes, one box covering the whole frame; with grouping off they are two separate boxes                                                                                                     | **Caused by grouping**: the boxes overlap in x by about 0.53 of the narrower box (rule: 0.5) and are a few pixels apart in y (limit 10) | Figure 12, B.4 |
-| `urban-road`         | 922                                      | miss         | The black car and the white car entering at the bottom right touch in the mask by a thin bridge, one box; the same with grouping off                                                                            | Two cars merged in the mask                                                                                                             | B.5            |
-| `urban-road`         | 2223                                     | false count  | No car on the road. The mask shows only thin lines along the curb and the tram rail edges; track 103 is a small box on the curb at the line                                                                     | Edges lighting up everywhere is the signature of a small camera shift; **not confirmed**                                                | B.6            |
+| Clip                 | Frame                                    | Type         | What the frame shows                                                                                                                                                                                            | Cause |
+| -------------------- | ---------------------------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `ucsd-i5-incoming`   | 1206/1212 (shown in 4.5: 1209) | false counts | The silver car on the right is two stacked boxes (tracks 82 and 26); each track crosses the line                                                                                                                | One car split into two blobs |
+| `ucsd-i5-incoming`   | 1667/1679 | false counts | The maintenance truck's ladder rack is its own small box (track 109), separate from the cab (track 106); both cross the line                                                                                    | One truck split into two blobs (rack and cab) |
+| `ucsd-i5-incoming-2` | 1014                                      | false count  | A thin box (track 63) sits on the SUV's roof rack above the main box                                                                                                                                            | SUV roof rack became a second blob |
+| `ucsd-i5-outgoing`   | 326                                      | false count  | The car at the bottom is a clean blob; just above the line is a cloud of small mask specks on empty pavement. Track 37 is a small box on the line; track 39's large box is the speck cloud grouped with the car | Specks on empty pavement become tracks that cross; **cause of the specks not identified** |
+| `urban-road`         | 178                                      | miss         | The white SUV and the grey car behind it are one connected region in the mask, one box; the same with grouping off                                                                                              | Two cars merged in the mask |
+| `urban-road`         | 377                                      | miss         | The red SUV and the dark car behind it are joined by a thin neck in the mask, one box; the same with grouping off                                                                                               | Two cars merged in the mask |
+| `urban-road`         | 471                                      | miss         | Two cars in adjacent lanes, one box covering the whole frame; with grouping off they are two separate boxes                                                                                                     | **Caused by grouping**: the boxes overlap in x by about 0.53 of the narrower box (rule: 0.5) and are a few pixels apart in y (limit 10) |
+| `urban-road`         | 922                                      | miss         | The black car and the white car entering at the bottom right touch in the mask by a thin bridge, one box; the same with grouping off                                                                            | Two cars merged in the mask |
+| `urban-road`         | 2223                                     | false count  | No car on the road. The mask shows only thin lines along the curb and the tram rail edges; track 103 is a small box on the curb at the line                                                                     | Edges lighting up everywhere is the signature of a small camera shift; **not confirmed** |
 
 Reading the frames:
 
 - Frames 178, 377 and 922 show the same single box with grouping on and off, so the merge is in the mask. Frame 471 is the only miss that grouping caused.
-- At frame 922 with grouping off there are 14 crossings by that point against 10 with it, because speck tracks around the merged blob add crossings. A miss can be hidden by an unrelated false count, which is probably why 922 only appeared as a miss once grouping was added. I did not verify this by grading a run without grouping.
 - Causes marked "not identified" or "not confirmed" were not run down.
-
-### B.2 Frames not shown in Section 4.5
-
-![ucsd-i5-incoming frame 1679 before grouping: the maintenance truck's ladder rack is a separate small box](../docs/media/errors/incoming-1679-split-truck-nogroup.png)
-
-_Figure B.1. `ucsd-i5-incoming`, frame 1679, grouping off. The ladder rack (track 109) is a separate component from the cab (track 106), and both cross the line._
-
-![ucsd-i5-incoming-2 frame 1006 before grouping: a thin box on the SUV's roof rack](../docs/media/errors/incoming2-1006-roofrack-nogroup.png)
-
-_Figure B.2. `ucsd-i5-incoming-2`, frame 1006, grouping off. The roof rack of the SUV becomes its own thin box (track 63). The false count is at frame 1014._
-
-![urban-road frame 377: a red SUV and a dark car joined in the mask, one box](../docs/media/errors/urban-377-merged.png)
-
-_Figure B.3. `urban-road`, frame 377. The red SUV and the dark car behind it are joined by a thin neck in the mask, one box (same with grouping off)._
-
-![urban-road frame 471 without grouping: the two cars are separate boxes](../docs/media/errors/urban-471-nogroup.png)
-
-_Figure B.4. `urban-road`, frame 471, grouping off. The same two cars as Figure 12 are separate boxes, so grouping is what merged them._
-
-![urban-road frame 922: a black car and a white car touching in the mask, one box](../docs/media/errors/urban-922-merged.png)
-
-_Figure B.5. `urban-road`, frame 922 (same with grouping off). The two cars touch through a thin bridge in the mask._
-
-![urban-road frame 2223: an empty road, with thin lines along the curb in the mask](../docs/media/errors/urban-2223-no-car.png)
-
-_Figure B.6. `urban-road`, frame 2223. There is no car on the road; the mask shows thin lines along the curb and rail edges, and track 103 is a small box on the curb at the count line._
