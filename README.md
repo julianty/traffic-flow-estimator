@@ -25,11 +25,11 @@ Each frame goes through these stages (`src/main.cpp`). The parts marked **from s
 
 The output is a total count, an optional CSV of crossing events (`clip,frame,track_id,x`), and in interactive mode a side-by-side view of the frame and mask with boxes, track IDs, the count line and running counters.
 
-Headless at half resolution (960×540), the whole pipeline runs at about 6–8 ms per frame on a laptop, well within real time for 60 fps video.
+Headless at `--scale 0.5`, the whole pipeline (decode through tracking) takes about 5 ms per frame on the 1080p60 I-5 clips with an `-O2` build and about 6 ms with the Makefile's default `-g` build, so three times faster than real time for 60 fps video (Dec 1, Windows laptop, median of 3 runs). The 4K `urban-road` clip takes 22.6 ms per frame (`-O2`), below real time at 60 fps. Per stage (`scratch/stage_timing.cpp`, `-O2`, mean of 3 runs), a 1080p60 I-5 frame spends about 2.75 ms in MOG2 (58%), 0.7 ms decoding, 0.73 ms in my BFS labeling (15%), about 0.6 ms resizing and in thresholding and morphology, and about 0.01 ms or less in NMS, grouping and the tracker combined (Figure 7 in the report).
 
 ## Status
 
-*Last updated Dec 1, 2026. Target finish: Dec 2, 2026.*
+*Last updated Dec 2, 2026. Target finish: Dec 2, 2026.*
 
 - **Done:** the full pipeline above, end to end, on Windows and macOS. Hand-counted ground truth for four clips (two DSLR takes, the opposite direction with 5 lanes, and a sparse 4K urban road used as a failure case), a grading script, an error analysis that led to the fragment-grouping stage, brute-force baselines and benchmarks for labeling and NMS, and the written report (`reports/report.md`).
 - **Not built:** the stretch goals below (ring buffer, KD-tree, velocity and speed, per-lane counts). The error analysis found no tracking errors for them to fix on the I-5 clips, and the time went to grouping and the benchmarks instead. `ucsd-i5-incoming-phone` (the wider phone framing) is the one clip without a hand count.
@@ -154,7 +154,7 @@ Each structure I wrote was compared with a simpler alternative on the same input
 | Path | Contents |
 |---|---|
 | `src/` | The pipeline: `main.cpp` (frame loop, display, controls), `args.*` (CLI), `ccl.*` (BFS labeling), `heap.*` + `nms.*` (heap NMS), `unionfind.*` + `group.*` (fragment grouping), `tracker.*`, `meta.*` (clip metadata) |
-| `scratch/` | Check programs (`ccl_check`, `heap_check`, `nms_check`, `unionfind_check`, `group_check`), benchmarks (`ccl_bench`, `nms_bench`, `run_nms_bench.sh`), tuning and diagnostic tools (`mog2_tune`, `warmup_check`, `blob_dump`, `frame_grid`, `make_demo`, `stage_stills`), `grade.py`, `stabilize.py`, and the figure scripts (`bfs_figure.py`, `clip_montage.py`, `pipeline_figure.sh`). Plain `make` builds only `main`; build a tool by name, e.g. `make build/ccl_bench.exe` (`stage_stills` has no rule: `g++ -std=c++17 -O2 scratch/stage_stills.cpp src/ccl.cpp src/heap.cpp src/nms.cpp src/unionfind.cpp src/group.cpp src/meta.cpp src/tracker.cpp -o build/stage_stills.exe $(pkg-config --cflags --libs opencv5)`) |
+| `scratch/` | Check programs (`ccl_check`, `heap_check`, `nms_check`, `unionfind_check`, `group_check`), benchmarks (`ccl_bench`, `nms_bench`, `run_nms_bench.sh`), tuning and diagnostic tools (`mog2_tune`, `warmup_check`, `blob_dump`, `frame_grid`, `make_demo`, `stage_stills`, `stage_timing`), `grade.py`, `stabilize.py`, and the figure scripts (`bfs_figure.py`, `morph_figure.py`, `nms_figure.py`, `group_figure.py`, `timing_figure.py`, `clip_montage.py`, `pipeline_figure.sh`). Plain `make` builds only `main`; build a tool by name, e.g. `make build/ccl_bench.exe` (`stage_stills` and `stage_timing` have no rule; `stage_timing` builds the same way with its own source file. `stage_stills`: `g++ -std=c++17 -O2 scratch/stage_stills.cpp src/ccl.cpp src/heap.cpp src/nms.cpp src/unionfind.cpp src/group.cpp src/meta.cpp src/tracker.cpp -o build/stage_stills.exe $(pkg-config --cflags --libs opencv5)`) |
 | `ground-truth/` | Hand-counted crossings per clip |
 | `docs/media/` | Images used in the README and the report: pipeline figures, grading plots, error frames |
 | `source-videos/meta.json` | Per-clip metadata: source, resolution, stability, role, count line, ground-truth file |
