@@ -146,7 +146,7 @@ There were no merged vehicles and no lost-and-respawned tracks on this footage. 
 Each structure I wrote was compared with a simpler alternative on the same inputs, with the outputs checked for exact agreement (`--scale 0.5`, `-O2`, every post-warm-up frame of each clip; full tables are in the report, Section 3):
 
 - **BFS labeling vs. label propagation** (`scratch/ccl_bench`): BFS is 17.5-104x faster at 4-connectivity and 8.4-63x at 8-connectivity (about 1 ms per frame vs. 15-21 ms on the I-5 clips). This is the one comparison with a clear win.
-- **Heap NMS vs. selection-scan NMS** (`scratch/nms_bench`): identical output on all 9,740 frames and about the same speed (0.16 vs. 0.15 µs per call on `ucsd-i5-incoming`), because there are only 2-9 blobs per frame. The heap pulls ahead only on synthetic input of thousands of boxes (2.6x at 10,000). NMS changed the blob list on just 2 of 23,454 frames across 12 clips, since the morphology close already fuses fragments.
+- **Heap NMS vs. selection-scan NMS** (`scratch/nms_bench`): identical output on all 9,740 frames and about the same speed (0.16 vs. 0.15 µs per call on `ucsd-i5-incoming`), because there are only 2-9 blobs per frame. NMS changed the blob list on just 2 of 23,454 frames across 12 clips, since the morphology close already fuses fragments.
 - **Union-find grouping** and **matching** were checked for correctness only, not timed.
 
 ## Repository layout
