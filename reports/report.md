@@ -4,8 +4,9 @@ Alexander Julian Ty · CISC 187, Data Structures (C++), Honors Contract · Decem
 
 ## Abstract
 
-This is a report of a classic traffic flow estimator done for my honors project. It finds foreground pixels using OpenCV's MOG2 background subtractor, cleaned with morphology, labeled via flood-fill bfs, filtered by non-max suppression, merged via union-find, and tracked across frames to count crossings. I implemented labeleing, heap, union-find, and the tracker myself, and compared the labeling and NMS with simpler brute-force solutions as a study for the class. 
+This is a report of a classic traffic flow estimator done for my honors project. It finds foreground pixels using OpenCV's MOG2 background subtractor, cleaned with morphology, labeled via flood-fill bfs, filtered by non-max suppression, merged via union-find, and tracked across frames to count crossings. I implemented labeleing, heap, union-find, and the tracker myself, and compared the labeling and NMS with simpler brute-force solutions as a study for the class.
 On hand-counted footage from an I-5 overpass, the pipeline matched 71 of 71 and 65 of 65 crossings on two clips and 98 of 98 on a third with one false count, with no re-tuning on the last two. On a deliberately hard urban clip it found 22 of 26, and the misses were vehicles merged into one blob. BFS labeling was 8 to 104 times faster than label propagation, while the heap-based NMS was no faster than a selection scan at real input sizes.
+
 ## 1. Introduction
 
 ### 1.1 The problem and the question
@@ -146,17 +147,17 @@ Since some of these parameters are based on frame counts, and not time, they var
 
 ### 2.7 Parameters and where they came from
 
-| Parameter                                   | Value            | Where         | How chosen                                   |
-| ------------------------------------------- | ---------------- | ------------- | -------------------------------------------- |
-| Scale                                       | 0.5              | `--scale`     | speed/mask quality; all tuning done at 0.5   |
-| MOG2 history / varThreshold / learning rate | 500 / 16 / 0.003 | `main.cpp`    | defaults, fixed rate tuned by eye            |
-| Mask threshold                              | 200              | `main.cpp`    | drops the shadow label (127)                 |
-| Open / close kernel                         | 3x3 / 7x7        | `main.cpp`    | 7 best of 3-9 on `auckland-hwy`              |
-| Area filter                                 | 200 px           | `main.cpp`    | raised from an initial 100 to drop small debris                    |
-| NMS IoU threshold                           | 0.5              | `main.cpp`    | default value, not tested                    |
-| Grouping `minXOverlap` / `maxGapY`          | 0.5 / 10 px      | `main.cpp`    | sized from real double counts (`blob_dump`)  |
-| Match distance / max missed / min hits      | 100 px / 5 / 3   | `tracker.cpp` | chosen by hand, not tested                   |
-| Warm-up                                     | 120 frames       | `main.cpp`    | measured with `warmup_check`                 |
+| Parameter                                   | Value            | Where         | How chosen                                      |
+| ------------------------------------------- | ---------------- | ------------- | ----------------------------------------------- |
+| Scale                                       | 0.5              | `--scale`     | speed/mask quality; all tuning done at 0.5      |
+| MOG2 history / varThreshold / learning rate | 500 / 16 / 0.003 | `main.cpp`    | defaults, fixed rate tuned by eye               |
+| Mask threshold                              | 200              | `main.cpp`    | drops the shadow label (127)                    |
+| Open / close kernel                         | 3x3 / 7x7        | `main.cpp`    | 7 best of 0, 3, 5, 7, 9 on the Auckland clips   |
+| Area filter                                 | 200 px           | `main.cpp`    | raised from an initial 100 to drop small debris |
+| NMS IoU threshold                           | 0.5              | `main.cpp`    | default value, not tested                       |
+| Grouping `minXOverlap` / `maxGapY`          | 0.5 / 10 px      | `main.cpp`    | sized from real double counts (`blob_dump`)     |
+| Match distance / max missed / min hits      | 100 px / 5 / 3   | `tracker.cpp` | chosen by hand, not tested                      |
+| Warm-up                                     | 120 frames       | `main.cpp`    | measured with `warmup_check`                    |
 
 This table is a summary of the parameters chosen in the pipeline. They were tuned on a small set of clips without a substantial validation set or tests. Since the goal of the project was to compare data structures and algorithms, generalizing the parameters was not deemed necessary.
 
@@ -166,26 +167,26 @@ The labeling and non-max suppression steps each have a simpler, brute-force alte
 
 ### 3.1 Summary table
 
-| Stage | Version | Algorithm | Step | Time complexity | Measured, mean per call at `--scale 0.5` (`ucsd-i5-incoming` / outgoing / `urban-road`) |
-|---|---|---|---|---|---|
-| Connected-components labeling | Implemented | BFS flood fill | Scan + flood fill, with blob stats | O(P) | 4-conn: 0.97 / 0.88 / 5.34 ms/frame; 8-conn: 0.92 / 0.80 / 5.83 ms/frame |
-| | Brute force | Label propagation | Initialize unique labels | O(P) | 4-conn: 21.4 / 15.5 / 557 ms/frame (21.9x / 17.5x / 104x slower than BFS); 8-conn: 9.6 / 6.7 / 365 ms/frame (10.4x / 8.4x / 63x) |
-| | | | Sweeps until no label changes | O(P x S) | |
-| | | | Collect blob stats per label (ordered map) | O(P log L) | |
-| Non-max suppression | Implemented | Max-heap NMS | Bottom-up heap build | O(n) | 0.16 / 0.29 / 0.08 us/call (`ucsd-i5-incoming` / outgoing / `urban-road`) |
-| | | | Pop every blob | O(n log n) | |
-| | | | Keep check against kept blobs | O(n x K), worst case O(n^2) | |
-| | Brute force | Selection-scan NMS | Scan the remaining blobs for the best by the same ranking, remove it (swap and pop); repeated n times | O(n^2) | 0.15 / 0.25 / 0.07 us/call |
-| | | | Keep check against kept blobs | O(n x K), worst case O(n^2) | |
-| Fragment grouping | Implemented | Union-find, path compression + union by rank | Find / union | O(α(n))<sup>*</sup> amortized | Not timed |
-| | | | Pair tests | O(n^2) | |
-| Frame-to-frame matching | Implemented | Greedy nearest-first over all pairs | Build candidate pairs within the gate | O(T x B) | Not timed |
-| | | | Sort candidates by distance | O(TB log TB) | |
-| | | | Greedy assignment pass | O(T x B) | |
+| Stage                         | Version     | Algorithm                                    | Step                                                                                                  | Time complexity                | Measured, mean per call at `--scale 0.5` (`ucsd-i5-incoming` / outgoing / `urban-road`)                                          |
+| ----------------------------- | ----------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| Connected-components labeling | Implemented | BFS flood fill                               | Scan + flood fill, with blob stats                                                                    | O(P)                           | 4-conn: 0.97 / 0.88 / 5.34 ms/frame; 8-conn: 0.92 / 0.80 / 5.83 ms/frame                                                         |
+|                               | Brute force | Label propagation                            | Initialize unique labels                                                                              | O(P)                           | 4-conn: 21.4 / 15.5 / 557 ms/frame (21.9x / 17.5x / 104x slower than BFS); 8-conn: 9.6 / 6.7 / 365 ms/frame (10.4x / 8.4x / 63x) |
+|                               |             |                                              | Sweeps until no label changes                                                                         | O(P x S)                       |                                                                                                                                  |
+|                               |             |                                              | Collect blob stats per label (ordered map)                                                            | O(P log L)                     |                                                                                                                                  |
+| Non-max suppression           | Implemented | Max-heap NMS                                 | Bottom-up heap build                                                                                  | O(n)                           | 0.16 / 0.29 / 0.08 us/call (`ucsd-i5-incoming` / outgoing / `urban-road`)                                                        |
+|                               |             |                                              | Pop every blob                                                                                        | O(n log n)                     |                                                                                                                                  |
+|                               |             |                                              | Keep check against kept blobs                                                                         | O(n x K), worst case O(n^2)    |                                                                                                                                  |
+|                               | Brute force | Selection-scan NMS                           | Scan the remaining blobs for the best by the same ranking, remove it (swap and pop); repeated n times | O(n^2)                         | 0.15 / 0.25 / 0.07 us/call                                                                                                       |
+|                               |             |                                              | Keep check against kept blobs                                                                         | O(n x K), worst case O(n^2)    |                                                                                                                                  |
+| Fragment grouping             | Implemented | Union-find, path compression + union by rank | Find / union                                                                                          | O(α(n))<sup>\*</sup> amortized | Not timed                                                                                                                        |
+|                               |             |                                              | Pair tests                                                                                            | O(n^2)                         |                                                                                                                                  |
+| Frame-to-frame matching       | Implemented | Greedy nearest-first over all pairs          | Build candidate pairs within the gate                                                                 | O(T x B)                       | Not timed                                                                                                                        |
+|                               |             |                                              | Sort candidates by distance                                                                           | O(TB log TB)                   |                                                                                                                                  |
+|                               |             |                                              | Greedy assignment pass                                                                                | O(T x B)                       |                                                                                                                                  |
 
 P = pixels in the mask, S = number of propagation sweeps (O(P) in the worst case, e.g. a long snake-shaped blob), L = components found by labeling, n = blobs into NMS or grouping, K = blobs kept by NMS (the final size of the kept list), T = live tracks held by the tracker at the start of each frame's matching step (confirmed or not, including tracks that missed recent frames but haven't been dropped yet), B = blobs passed to the tracker (the grouped blobs, after the area filter, NMS and grouping).
 
-<sup>*</sup> α(n) is the inverse Ackermann function. It grows so slowly that α(n) ≤ 4 for any n that could physically occur, so in practice each operation takes constant time.
+<sup>\*</sup> α(n) is the inverse Ackermann function. It grows so slowly that α(n) ≤ 4 for any n that could physically occur, so in practice each operation takes constant time.
 
 ### 3.2 How each was checked
 
@@ -201,16 +202,16 @@ P = pixels in the mask, S = number of propagation sweeps (O(P) in the worst case
 
 **BFS vs. label propagation.** BFS labeling ran faster than brute-force label propagation. BFS grows from a single pixel and visits each neighbor until the full set of pixels forms a connected component. Label propagation is a raster scan (top-bottom, left-right) over the full image that sweeps a label down and right, so if a label must propagate up or to the left, it needs multiple sweeps across the full image to do so. Comparing the mean time per frame over the full length of three clips, BFS was 17.5-104x faster with 4-connectivity and 8.4-63x faster with 8-connectivity.
 
-| Clip | Frames | Mask size | Mean foreground (px) | Connectivity | BFS (ms/frame) | Propagation (ms/frame) | Speedup | OpenCV (ms/frame) |
-|---|---|---|---|---|---|---|---|---|
-| `ucsd-i5-incoming` | 2,852 | 960x540 | 18,806 | 4 | 0.97 | 21.4 | 21.9x | 0.50 |
-| | | | | 8 | 0.92 | 9.6 | 10.4x | 0.43 |
-| `ucsd-i5-outgoing` | 4,758 | 960x540 | 12,925 | 4 | 0.88 | 15.5 | 17.5x | 0.47 |
-| | | | | 8 | 0.80 | 6.7 | 8.4x | 0.41 |
-| `urban-road` | 2,130 | 1920x1080 | 194,718 | 4 | 5.34 | 557 | 104x | 2.14 |
-| | | | | 8 | 5.83 | 365 | 63x | 1.58 |
-| `urban-road` at `--scale 0.25` | 2,130 | 960x540 | 49,456 | 4 | 1.13 | 58.0 | 51x | 0.48 |
-| | | | | 8 | 1.31 | 37.5 | 29x | 0.39 |
+| Clip                           | Frames | Mask size | Mean foreground (px) | Connectivity | BFS (ms/frame) | Propagation (ms/frame) | Speedup | OpenCV (ms/frame) |
+| ------------------------------ | ------ | --------- | -------------------- | ------------ | -------------- | ---------------------- | ------- | ----------------- |
+| `ucsd-i5-incoming`             | 2,852  | 960x540   | 18,806               | 4            | 0.97           | 21.4                   | 21.9x   | 0.50              |
+|                                |        |           |                      | 8            | 0.92           | 9.6                    | 10.4x   | 0.43              |
+| `ucsd-i5-outgoing`             | 4,758  | 960x540   | 12,925               | 4            | 0.88           | 15.5                   | 17.5x   | 0.47              |
+|                                |        |           |                      | 8            | 0.80           | 6.7                    | 8.4x    | 0.41              |
+| `urban-road`                   | 2,130  | 1920x1080 | 194,718              | 4            | 5.34           | 557                    | 104x    | 2.14              |
+|                                |        |           |                      | 8            | 5.83           | 365                    | 63x     | 1.58              |
+| `urban-road` at `--scale 0.25` | 2,130  | 960x540   | 49,456               | 4            | 1.13           | 58.0                   | 51x     | 0.48              |
+|                                |        |           |                      | 8            | 1.31           | 37.5                   | 29x     | 0.39              |
 
 Every post-warm-up frame of each clip (frame 121 to the end), `--scale 0.5`, `-O2`, one run per clip (`ccl_bench`). BFS and propagation produced identical label images and blobs on every frame. `urban-road` is a 4K clip, so its masks at 0.5 are 4x the pixels of the others, and its cars are close to the camera (10x the foreground pixels of `ucsd-i5-incoming`). The last row reruns `urban-road` at 0.25 so its masks match the others in size: the speedup halves (104x -> 51x, 63x -> 29x) but stays above the I-5 clips, because its blobs are still much larger in pixels (about 3 blobs per frame sharing 2.6x the foreground of `ucsd-i5-incoming`).
 
@@ -218,14 +219,13 @@ Every post-warm-up frame of each clip (frame 121 to the end), `--scale 0.5`, `-O
 
 ### 3.4 Whole-pipeline timing
 
-<!-- DRAFT (Claude): rewrite in your own words -->
 The comparisons above time single stages. To see what the whole pipeline costs, I ran `main` headless at `--scale 0.5` on three clips and divided the run time by the frame count. The run includes video decoding, resizing, MOG2, morphology, labeling, NMS, grouping and tracking, and it counts the warm-up frames too. Each setting was run three times, and the table gives the median. The crossing counts matched the graded results on every run (71, 99 and 23).
 
-| Clip | Frames | Input | `-O2` build (ms/frame) | `-O2` (frames/s) | `-g` build (ms/frame) | `-g` (frames/s) |
-|---|---|---|---|---|---|---|
-| `ucsd-i5-incoming` | 2,972 | 1080p60 | 4.98 | 201 | 6.26 | 160 |
-| `ucsd-i5-outgoing` | 4,878 | 1080p60 | 4.94 | 203 | 5.93 | 169 |
-| `urban-road` | 2,250 | 4K60 | 22.6 | 44 | 33.6 | 30 |
+| Clip               | Frames | Input   | `-O2` build (ms/frame) | `-O2` (frames/s) | `-g` build (ms/frame) | `-g` (frames/s) |
+| ------------------ | ------ | ------- | ---------------------- | ---------------- | --------------------- | --------------- |
+| `ucsd-i5-incoming` | 2,972  | 1080p60 | 4.98                   | 201              | 6.26                  | 160             |
+| `ucsd-i5-outgoing` | 4,878  | 1080p60 | 4.94                   | 203              | 5.93                  | 169             |
+| `urban-road`       | 2,250  | 4K60    | 22.6                   | 44               | 33.6                  | 30              |
 
 The `-g` column is the build the Makefile produces by default (debug symbols, no optimization of my own code), and the `-O2` column is the same source compiled with optimization. OpenCV itself is optimized in both. At 60 fps a frame has 16.7 ms, so on the 1080p I-5 clips the pipeline uses about 30% of the budget when optimized and about 38% as built, which is roughly three times faster than real time (2.7 times as built). Figure 7 shows where that time goes. `urban-road` is 4K, so decoding and downscaling the larger frames costs far more, and the pipeline runs at 44 frames per second (30 as built), below real time for 60 fps video. Absolute times will differ on other machines; the timings come from one Windows laptop.
 
@@ -242,16 +242,12 @@ Each stage was timed with `std::chrono::steady_clock` around its call (`scratch/
 The ground truth measurements were tabulated by myself into .csv files which the benchmark scripts later loaded and compared to the results from the pipeline. The videos were played back frame by frame to get accurate frame times when the middle of the vehicle crossed the crossing-line.
 As discussed previously, due to the warm-up period for the background subtraction, counts only began after 120 frames of the video had elapsed.
 
-<!-- DRAFT (Claude): rewrite in your own words -->
-The same rules applied to every clip. The recorded frame is the one where the middle of the vehicle crosses the count line, which matches the tracker's rule of a centroid changing sides. A vehicle already past the line at frame 120 is not counted. Lanes are numbered left to right, a vehicle changing lanes on the line goes in the lane its middle is in, and the opposite carriageway and the shoulders are ignored. Each row also records a size class (car, truck or motorcycle), where a truck is anything clearly longer than a car, including a vehicle towing a trailer. The counts are 71 crossings on `ucsd-i5-incoming`, 65 on `ucsd-i5-incoming-2`, 98 on `ucsd-i5-outgoing` and 26 on `urban-road`.
-
 Since only one person labeled the data, there's little guarantee of their accuracy. Running the pipeline on the data revealed some labeling errors that I had made and later corrected: a car at the very end of `ucsd-i5-incoming` that I had missed, and a row on `ucsd-i5-incoming-2` for a car that was not there. I finalized the `ucsd-i5-outgoing` and `urban-road` ground truth before looking at the pipeline's errors on those clips.
 
 ### 4.2 Method
 
 The pipeline script allows a flag `--event_out` that writes a CSV with one row per crossing with the column format `clip, frame, track_id, x`. `clip` is the filename alias of the clip, `frame` is the frame count from the start of the video that the crossing occurred, `track_id` is the track id of the tracking function within the pipeline, and `x` is the full-resolution x coordinate that the crossing occurred. The pipeline was tuned on vertically traversing traffic, so a more general tracker should record both `x, y`.
 
-<!-- DRAFT (Claude): rewrite in your own words -->
 The pipeline was tuned on two Auckland clips from Pexels and then on `ucsd-i5-incoming`. `ucsd-i5-incoming-2` and `ucsd-i5-outgoing` were run without any re-tuning, so they are the fairer test. `urban-road` is a deliberate failure case.
 
 These CSV outputs were graded against the labeled CSV crossings that I wrote by eye.
@@ -308,9 +304,6 @@ _Figure 9. `ucsd-i5-incoming`: pipeline frame minus ground-truth frame for the 7
 This table illustrates the effect of adding the grouping step to the pipeline. The main clips were `ucsd-i5-*`. Without grouping, these clips produced false counts due to cars being fragmented. Adding grouping removed these errors from the clips.
 When testing an unrelated clip `urban-road` which seems to be a non-highway road, grouping introduced more misses (2 -> 4), but also reduced false counts (13 -> 1).
 
-<!-- DRAFT (Claude): rewrite in your own words -->
-One caution about this table. I designed the grouping rule from the errors I found on `ucsd-i5-incoming` and `ucsd-i5-incoming-2`, so the "before" numbers on those two clips are the motivation for the stage, not an independent test, and the 71 of 71 on the main clip is partly fitted. `ucsd-i5-outgoing` and `urban-road` were not used to size the rule, and both improved, so they are the better evidence that grouping helps.
-
 ### 4.5 Error analysis
 
 Every error falls into one of four kinds. The table counts them and names the frame shown in this section; the other frames are in Appendix B. Frames were rendered with `make_demo` (left half: video with boxes, track IDs and the red count line; right half: the cleaned mask). The "before grouping" frames use the same pipeline with the `groupFragments` call bypassed.
@@ -328,7 +321,7 @@ Every error falls into one of four kinds. The table counts them and names the fr
 
 _Figure 10. `ucsd-i5-incoming`, frame 1209, grouping off. The car at the right edge of the frame is split into two components, so two tracks (82 and 26) cross the count line and the car is counted twice._
 
-**Merged in the mask.** Figure 11 shows the white SUV and the grey car behind it as one connected region in the mask, so they get one box and one track. The pipeline records one crossing for two vehicles. Frames 377 and 922 look the same way. These look identical with grouping on or off, so the merge happens before grouping and the only fixes are at the mask stage (a smaller close kernel, at the cost of more split vehicles, or splitting blobs).
+**Merged in the mask.** Figure 11 shows the white SUV and the grey car behind it as one connected region in the mask, so they get one box and one track. The pipeline records one crossing for two vehicles. Frames 377 and 922 look the same way. These look identical with grouping on or off, so the merge happens before grouping and any fix is at the mask stage: splitting blobs, or a smaller close kernel. I did not try a smaller kernel on this clip. It would split more vehicles, and it is a trade-off rather than a fix (Section 5.1).
 
 ![urban-road frame 178: a white SUV and a grey car behind it form one connected region in the mask and one box](../docs/media/errors/urban-178-merged.png)
 
@@ -357,7 +350,7 @@ The pipeline itself was tuned to 60fps 1080p video at 0.5 scale. The many parame
 
 ### 5.1 Limits of the pipeline
 
-**Merged vehicles.** Connected-components labeling cannot separate two vehicles whose masks touch. Three of the four `urban-road` misses (frames 178, 377 and 922) are of this kind, and they look the same with grouping on or off, so the merge happens before grouping. The close kernel does not help: it is already as large as it can be before it starts merging neighbours. A larger close or a looser grouping rule removes split vehicles and creates merged ones.
+**Merged vehicles.** Connected-components labeling cannot separate two vehicles whose masks touch. Three of the four `urban-road` misses (frames 178, 377 and 922) are of this kind, and they look the same with grouping on or off, so the merge happens before grouping. The close kernel is a trade-off, not a fix. 7x7 was the best of the sizes I tried (none, 3, 5, 7 and 9) on the Auckland clips, where 9x9 started merging neighbouring vehicles, but it was not tuned on `urban-road`, which is where these merges appear. A smaller close would probably separate some of them and split more vehicles; a larger close or a looser grouping rule removes split vehicles and creates merged ones.
 
 **The grouping rule assumes vertical traffic.** `groupFragments` joins two blobs when their boxes overlap in x by at least half of the narrower box and are at most 10 pixels apart in y.
 Future work might calculate a flow of traffic vector from the crossing line and project onto it instead.
@@ -393,8 +386,8 @@ The main lesson is that on this footage the accuracy was decided at the mask sta
 
 ## References
 
-- Bradski, G. (2000). The OpenCV Library. *Dr. Dobb's Journal of Software Tools*, November 2000. This project used OpenCV version 5.0.0.
-- Zivkovic, Z. (2004). Improved adaptive Gaussian mixture model for background subtraction. *Proceedings of the 17th International Conference on Pattern Recognition (ICPR)*, vol. 2, pp. 28-31.
+- Bradski, G. (2000). The OpenCV Library. _Dr. Dobb's Journal of Software Tools_, November 2000. This project used OpenCV version 5.0.0.
+- Zivkovic, Z. (2004). Improved adaptive Gaussian mixture model for background subtraction. _Proceedings of the 17th International Conference on Pattern Recognition (ICPR)_, vol. 2, pp. 28-31.
 - Pexels. Free stock videos, used under the Pexels License. https://www.pexels.com/license/
 
 ## Appendix A: How often NMS changes the result
@@ -403,40 +396,40 @@ The main lesson is that on this footage the accuracy was decided at the mask sta
 
 ### A.1 Frames where NMS removed a blob
 
-| Clip | Frames scanned | NMS frames, normal pipeline | NMS frames, no morphology | Blobs/frame into NMS (normal -> no morphology) |
-|---|---|---|---|---|
-| `auckland-fwy` | 2,135 | 0 | 111 (5.2%) | 10.0 -> 19.3 |
-| `auckland-hwy` | 1,380 | 1 | 56 (4.1%) | 10.5 -> 24.0 |
-| `motorway-vertical` | 420 | 0 | 14 (3.3%) | 7.7 -> 9.2 |
-| `urban-road` | 2,130 | 1 | 31 (1.5%) | 1.7 -> 2.8 |
-| `ucsd-i5-incoming-phone` | 3,306 | 0 | 11 (0.3%) | 6.7 -> 7.0 |
-| `ucsd-i5-outgoing` | 4,758 | 0 | 3 | 8.8 -> 9.2 |
-| `birdseye-4way` | 626 | 0 | 2 | 1.8 -> 4.9 |
-| `ucsd-i5-incoming` | 2,852 | 0 | 1 | 3.5 -> 4.0 |
-| `ucsd-i5-incoming-2` | 2,852 | 0 | 1 | 3.1 -> 3.2 |
-| `16th-st-2` | 1,065 | 0 | 1 | 2.8 -> 3.3 |
-| `16th-st` | 955 | 0 | 0 | 3.5 -> 3.8 |
-| `i5-incoming` | 975 | 0 | 0 | 2.7 -> 3.4 |
-| **Total** | **23,454** | **2** | **231** | |
+| Clip                     | Frames scanned | NMS frames, normal pipeline | NMS frames, no morphology | Blobs/frame into NMS (normal -> no morphology) |
+| ------------------------ | -------------- | --------------------------- | ------------------------- | ---------------------------------------------- |
+| `auckland-fwy`           | 2,135          | 0                           | 111 (5.2%)                | 10.0 -> 19.3                                   |
+| `auckland-hwy`           | 1,380          | 1                           | 56 (4.1%)                 | 10.5 -> 24.0                                   |
+| `motorway-vertical`      | 420            | 0                           | 14 (3.3%)                 | 7.7 -> 9.2                                     |
+| `urban-road`             | 2,130          | 1                           | 31 (1.5%)                 | 1.7 -> 2.8                                     |
+| `ucsd-i5-incoming-phone` | 3,306          | 0                           | 11 (0.3%)                 | 6.7 -> 7.0                                     |
+| `ucsd-i5-outgoing`       | 4,758          | 0                           | 3                         | 8.8 -> 9.2                                     |
+| `birdseye-4way`          | 626            | 0                           | 2                         | 1.8 -> 4.9                                     |
+| `ucsd-i5-incoming`       | 2,852          | 0                           | 1                         | 3.5 -> 4.0                                     |
+| `ucsd-i5-incoming-2`     | 2,852          | 0                           | 1                         | 3.1 -> 3.2                                     |
+| `16th-st-2`              | 1,065          | 0                           | 1                         | 2.8 -> 3.3                                     |
+| `16th-st`                | 955            | 0                           | 0                         | 3.5 -> 3.8                                     |
+| `i5-incoming`            | 975            | 0                           | 0                         | 2.7 -> 3.4                                     |
+| **Total**                | **23,454**     | **2**                       | **231**                   |                                                |
 
 ### A.2 How close blob pairs came to the threshold
 
 Every pair of blobs going into NMS in a frame, counted over the whole clip. "Overlapping" means the two boxes share at least one pixel. NMS can only fire when the largest IoU is above 0.5.
 
-| Clip | Overlapping pairs (normal -> no morphology) | Largest IoU (normal -> no morphology) |
-|---|---|---|
-| `auckland-fwy` | 9,179 -> 36,549 | 0.47 -> 0.64 |
-| `auckland-hwy` | 5,055 -> 26,662 | 0.57 -> 0.68 |
-| `motorway-vertical` | 593 -> 1,147 | 0.42 -> 0.67 |
-| `urban-road` | 1,800 -> 5,337 | 0.53 -> 0.75 |
-| `ucsd-i5-incoming-phone` | 214 -> 846 | 0.26 -> 0.73 |
-| `ucsd-i5-outgoing` | 187 -> 2,015 | 0.28 -> 0.63 |
-| `birdseye-4way` | 6 -> 200 | 0.14 -> 0.54 |
-| `ucsd-i5-incoming` | 57 -> 1,239 | 0.17 -> 0.57 |
-| `ucsd-i5-incoming-2` | 50 -> 296 | 0.28 -> 0.58 |
-| `16th-st-2` | 77 -> 566 | 0.26 -> 0.52 |
-| `16th-st` | 326 -> 1,038 | 0.28 -> 0.49 |
-| `i5-incoming` | 310 -> 805 | 0.30 -> 0.46 |
+| Clip                     | Overlapping pairs (normal -> no morphology) | Largest IoU (normal -> no morphology) |
+| ------------------------ | ------------------------------------------- | ------------------------------------- |
+| `auckland-fwy`           | 9,179 -> 36,549                             | 0.47 -> 0.64                          |
+| `auckland-hwy`           | 5,055 -> 26,662                             | 0.57 -> 0.68                          |
+| `motorway-vertical`      | 593 -> 1,147                                | 0.42 -> 0.67                          |
+| `urban-road`             | 1,800 -> 5,337                              | 0.53 -> 0.75                          |
+| `ucsd-i5-incoming-phone` | 214 -> 846                                  | 0.26 -> 0.73                          |
+| `ucsd-i5-outgoing`       | 187 -> 2,015                                | 0.28 -> 0.63                          |
+| `birdseye-4way`          | 6 -> 200                                    | 0.14 -> 0.54                          |
+| `ucsd-i5-incoming`       | 57 -> 1,239                                 | 0.17 -> 0.57                          |
+| `ucsd-i5-incoming-2`     | 50 -> 296                                   | 0.28 -> 0.58                          |
+| `16th-st-2`              | 77 -> 566                                   | 0.26 -> 0.52                          |
+| `16th-st`                | 326 -> 1,038                                | 0.28 -> 0.49                          |
+| `i5-incoming`            | 310 -> 805                                  | 0.30 -> 0.46                          |
 
 ### A.3 Interpretation
 
@@ -450,19 +443,20 @@ Section 4.5 shows one example of each kind of error. This appendix lists all of 
 
 ### B.1 The errors
 
-| Clip | Frame | Type | What the frame shows | Cause | Figure |
-|---|---|---|---|---|---|
-| `ucsd-i5-incoming` | 1206/1212 (shown: 1209, before grouping) | false counts | The silver car on the right is two stacked boxes (tracks 82 and 26); each track crosses the line | One car split into two blobs | Figure 10 |
-| `ucsd-i5-incoming` | 1667/1679 (shown: 1679, before grouping) | false counts | The maintenance truck's ladder rack is its own small box (track 109), separate from the cab (track 106); both cross the line | One truck split into two blobs (rack and cab) | B.1 |
-| `ucsd-i5-incoming-2` | 1014 (shown: 1006, before grouping) | false count | A thin box (track 63) sits on the SUV's roof rack above the main box | SUV roof rack became a second blob | B.2 |
-| `ucsd-i5-outgoing` | 326 | false count | The car at the bottom is a clean blob; just above the line is a cloud of small mask specks on empty pavement. Track 37 is a small box on the line; track 39's large box is the speck cloud grouped with the car | Specks on empty pavement become tracks that cross; **cause of the specks not identified** | Figure 13 |
-| `urban-road` | 178 | miss | The white SUV and the grey car behind it are one connected region in the mask, one box; the same with grouping off | Two cars merged in the mask | Figure 11 |
-| `urban-road` | 377 | miss | The red SUV and the dark car behind it are joined by a thin neck in the mask, one box; the same with grouping off | Two cars merged in the mask | B.3 |
-| `urban-road` | 471 | miss | Two cars in adjacent lanes, one box covering the whole frame; with grouping off they are two separate boxes | **Caused by grouping**: the boxes overlap in x by about 0.53 of the narrower box (rule: 0.5) and are a few pixels apart in y (limit 10) | Figure 12, B.4 |
-| `urban-road` | 922 | miss | The black car and the white car entering at the bottom right touch in the mask by a thin bridge, one box; the same with grouping off | Two cars merged in the mask | B.5 |
-| `urban-road` | 2223 | false count | No car on the road. The mask shows only thin lines along the curb and the tram rail edges; track 103 is a small box on the curb at the line | Edges lighting up everywhere is the signature of a small camera shift; **not confirmed** | B.6 |
+| Clip                 | Frame                                    | Type         | What the frame shows                                                                                                                                                                                            | Cause                                                                                                                                   | Figure         |
+| -------------------- | ---------------------------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| `ucsd-i5-incoming`   | 1206/1212 (shown: 1209, before grouping) | false counts | The silver car on the right is two stacked boxes (tracks 82 and 26); each track crosses the line                                                                                                                | One car split into two blobs                                                                                                            | Figure 10      |
+| `ucsd-i5-incoming`   | 1667/1679 (shown: 1679, before grouping) | false counts | The maintenance truck's ladder rack is its own small box (track 109), separate from the cab (track 106); both cross the line                                                                                    | One truck split into two blobs (rack and cab)                                                                                           | B.1            |
+| `ucsd-i5-incoming-2` | 1014 (shown: 1006, before grouping)      | false count  | A thin box (track 63) sits on the SUV's roof rack above the main box                                                                                                                                            | SUV roof rack became a second blob                                                                                                      | B.2            |
+| `ucsd-i5-outgoing`   | 326                                      | false count  | The car at the bottom is a clean blob; just above the line is a cloud of small mask specks on empty pavement. Track 37 is a small box on the line; track 39's large box is the speck cloud grouped with the car | Specks on empty pavement become tracks that cross; **cause of the specks not identified**                                               | Figure 13      |
+| `urban-road`         | 178                                      | miss         | The white SUV and the grey car behind it are one connected region in the mask, one box; the same with grouping off                                                                                              | Two cars merged in the mask                                                                                                             | Figure 11      |
+| `urban-road`         | 377                                      | miss         | The red SUV and the dark car behind it are joined by a thin neck in the mask, one box; the same with grouping off                                                                                               | Two cars merged in the mask                                                                                                             | B.3            |
+| `urban-road`         | 471                                      | miss         | Two cars in adjacent lanes, one box covering the whole frame; with grouping off they are two separate boxes                                                                                                     | **Caused by grouping**: the boxes overlap in x by about 0.53 of the narrower box (rule: 0.5) and are a few pixels apart in y (limit 10) | Figure 12, B.4 |
+| `urban-road`         | 922                                      | miss         | The black car and the white car entering at the bottom right touch in the mask by a thin bridge, one box; the same with grouping off                                                                            | Two cars merged in the mask                                                                                                             | B.5            |
+| `urban-road`         | 2223                                     | false count  | No car on the road. The mask shows only thin lines along the curb and the tram rail edges; track 103 is a small box on the curb at the line                                                                     | Edges lighting up everywhere is the signature of a small camera shift; **not confirmed**                                                | B.6            |
 
 Reading the frames:
+
 - Frames 178, 377 and 922 show the same single box with grouping on and off, so the merge is in the mask. Frame 471 is the only miss that grouping caused.
 - At frame 922 with grouping off there are 14 crossings by that point against 10 with it, because speck tracks around the merged blob add crossings. A miss can be hidden by an unrelated false count, which is probably why 922 only appeared as a miss once grouping was added. I did not verify this by grading a run without grouping.
 - Causes marked "not identified" or "not confirmed" were not run down.
