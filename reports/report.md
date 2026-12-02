@@ -344,7 +344,7 @@ _Figure 13. `ucsd-i5-outgoing`, frame 326. A car (bottom) is correctly one blob;
 At this point, I want to note some caveats for interpreting this data. Since there was only one person doing the data labeling, it's not possible to have a consensus measurement.
 There were only a small set of clips tested, and three of them were filmed on the same day at the same location. The time of day, visibility, shadows, and traffic flow do not have variety.
 Tuning a deliverable product would need to cover many disparate environmental conditions, camera angles, and traffic conditions to name a few.
-The pipeline itself was tuned to 60fps 1080p video at 0.5 scale. The many parameters that affect model results work well on this set of videos, but cannot be assumed to generalize to others.
+The pipeline itself was tuned at 0.5 scale on 25 fps and 60 fps 1080p video. The many parameters that affect model results work well on this set of videos, but cannot be assumed to generalize to others.
 
 ## 5. Limits, future work and conclusion
 
